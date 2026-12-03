@@ -1,0 +1,8 @@
+# Logs & temp files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+node_modules/
+.wrangler/
+.env
