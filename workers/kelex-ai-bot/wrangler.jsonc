@@ -1,0 +1,23 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "kelex-ai-bot",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kelex-ai-db",
+      "database_id": "099f42e7-1113-4b5c-b569-31178990af52"
+    }
+  ]
+}

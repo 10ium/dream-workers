@@ -1,0 +1,403 @@
+import { DEFAULT_GLOBAL_SETTINGS, MODELS } from "./config.js";
+
+/**
+ * Data access layer for Cloudflare D1 (indexed queries, minimal row scans).
+ */
+
+export async function getSetting(db, key) {
+  const row = await db
+    .prepare("SELECT value FROM bot_settings WHERE key = ?")
+    .bind(key)
+    .first();
+  if (row) return row.value;
+  if (key in DEFAULT_GLOBAL_SETTINGS) return DEFAULT_GLOBAL_SETTINGS[key];
+  if (key.startsWith("model_policy_")) {
+    const modelKey = key.slice("model_policy_".length);
+    return MODELS[modelKey]?.defaultPolicy || "allowlist";
+  }
+  return null;
+}
+
+export async function getAllSettings(db) {
+  const { results } = await db.prepare("SELECT key, value FROM bot_settings").all();
+  const map = { ...DEFAULT_GLOBAL_SETTINGS };
+  for (const [k, m] of Object.entries(MODELS)) {
+    map[`model_policy_${k}`] = m.defaultPolicy;
+  }
+  for (const row of results || []) {
+    map[row.key] = row.value;
+  }
+  return map;
+}
+
+export async function setSetting(db, key, value) {
+  const now = Math.floor(Date.now() / 1000);
+  await db
+    .prepare(
+      `INSERT INTO bot_settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+    )
+    .bind(key, String(value), now)
+    .run();
+}
+
+export async function isInAccessList(db, scope, targetId, listType) {
+  const row = await db
+    .prepare(
+      "SELECT 1 AS ok FROM access_lists WHERE scope = ? AND target_id = ? AND list_type = ? LIMIT 1"
+    )
+    .bind(scope, String(targetId), listType)
+    .first();
+  return Boolean(row);
+}
+
+export async function addAccessEntry(db, scope, targetId, listType, label = "", addedBy = "") {
+  const now = Math.floor(Date.now() / 1000);
+  const opposite = listType === "allow" ? "block" : "allow";
+  await db.batch([
+    db
+      .prepare("DELETE FROM access_lists WHERE scope = ? AND target_id = ? AND list_type = ?")
+      .bind(scope, String(targetId), opposite),
+    db
+      .prepare(
+        `INSERT INTO access_lists (scope, target_id, list_type, label, added_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(scope, target_id, list_type) DO UPDATE SET label = excluded.label`
+      )
+      .bind(scope, String(targetId), listType, label || "", String(addedBy || ""), now),
+  ]);
+}
+
+export async function removeAccessEntry(db, scope, targetId, listType = null) {
+  if (listType) {
+    await db
+      .prepare("DELETE FROM access_lists WHERE scope = ? AND target_id = ? AND list_type = ?")
+      .bind(scope, String(targetId), listType)
+      .run();
+  } else {
+    await db
+      .prepare("DELETE FROM access_lists WHERE scope = ? AND target_id = ?")
+      .bind(scope, String(targetId))
+      .run();
+  }
+}
+
+export async function listAccessEntries(db, scope, listType = null, limit = 50) {
+  if (listType) {
+    const { results } = await db
+      .prepare(
+        "SELECT target_id, list_type, label, created_at FROM access_lists WHERE scope = ? AND list_type = ? ORDER BY created_at DESC LIMIT ?"
+      )
+      .bind(scope, listType, limit)
+      .all();
+    return results || [];
+  }
+  const { results } = await db
+    .prepare(
+      "SELECT target_id, list_type, label, created_at FROM access_lists WHERE scope = ? ORDER BY created_at DESC LIMIT ?"
+    )
+    .bind(scope, limit)
+    .all();
+  return results || [];
+}
+
+export async function getOrCreateUser(db, tgUser, defaults = {}) {
+  if (!tgUser || !tgUser.id) return null;
+  const uid = String(tgUser.id);
+  const existing = await db.prepare("SELECT * FROM users WHERE user_id = ?").bind(uid).first();
+  const now = Math.floor(Date.now() / 1000);
+  const username = tgUser.username || "";
+  const firstName = tgUser.first_name || "";
+
+  if (existing) {
+    if (existing.username !== username || existing.first_name !== firstName) {
+      await db
+        .prepare("UPDATE users SET username = ?, first_name = ?, updated_at = ? WHERE user_id = ?")
+        .bind(username, firstName, now, uid)
+        .run();
+      existing.username = username;
+      existing.first_name = firstName;
+    }
+    return existing;
+  }
+
+  const defTranslate = defaults.default_translate_model || "gemma";
+  const defChat = defaults.default_chat_model || "gemma";
+  const defAudio = defaults.default_audio_model || "g36";
+  await db
+    .prepare(
+      `INSERT INTO users (
+        user_id, username, first_name, mode, input_lang, output_lang, tone,
+        translate_model, chat_model, audio_model, show_model_badge, chat_memory, chat_tools, updated_at
+      ) VALUES (?, ?, ?, 'translate', 'auto', 'bi', 'natural', ?, ?, ?, 1, 1, 1, ?)`
+    )
+    .bind(uid, username, firstName, defTranslate, defChat, defAudio, now)
+    .run();
+  return db.prepare("SELECT * FROM users WHERE user_id = ?").bind(uid).first();
+}
+
+export async function updateUserFields(db, userId, fields) {
+  const allowed = [
+    "mode",
+    "input_lang",
+    "output_lang",
+    "tone",
+    "translate_model",
+    "chat_model",
+    "audio_model",
+    "show_model_badge",
+    "chat_memory",
+    "chat_tools",
+    "active_chat_id",
+    "gemini_key_enc",
+    "openrouter_key_enc",
+    "pending_action",
+  ];
+  const sets = [];
+  const vals = [];
+  for (const k of allowed) {
+    if (k in fields) {
+      sets.push(`${k} = ?`);
+      vals.push(fields[k]);
+    }
+  }
+  if (!sets.length) return;
+  sets.push("updated_at = ?");
+  vals.push(Math.floor(Date.now() / 1000));
+  vals.push(String(userId));
+  await db.prepare(`UPDATE users SET ${sets.join(", ")} WHERE user_id = ?`).bind(...vals).run();
+}
+
+export async function getOrCreateGroup(db, chat, defaults = {}) {
+  const cid = String(chat.id);
+  const existing = await db.prepare("SELECT * FROM groups WHERE chat_id = ?").bind(cid).first();
+  const now = Math.floor(Date.now() / 1000);
+  const title = chat.title || "";
+
+  if (existing) {
+    if (title && existing.title !== title) {
+      await db
+        .prepare("UPDATE groups SET title = ?, updated_at = ? WHERE chat_id = ?")
+        .bind(title, now, cid)
+        .run();
+      existing.title = title;
+    }
+    return existing;
+  }
+
+  const defModel = defaults.default_translate_model || "gemma";
+  await db
+    .prepare(
+      `INSERT INTO groups (chat_id, title, default_lang, default_model, tone, updated_at)
+       VALUES (?, ?, 'bi', ?, 'natural', ?)`
+    )
+    .bind(cid, title, defModel, now)
+    .run();
+  return db.prepare("SELECT * FROM groups WHERE chat_id = ?").bind(cid).first();
+}
+
+export async function updateGroupFields(db, chatId, fields) {
+  const allowed = ["default_lang", "default_model", "tone", "title"];
+  const sets = [];
+  const vals = [];
+  for (const k of allowed) {
+    if (k in fields) {
+      sets.push(`${k} = ?`);
+      vals.push(fields[k]);
+    }
+  }
+  if (!sets.length) return;
+  sets.push("updated_at = ?");
+  vals.push(Math.floor(Date.now() / 1000));
+  vals.push(String(chatId));
+  await db.prepare(`UPDATE groups SET ${sets.join(", ")} WHERE chat_id = ?`).bind(...vals).run();
+}
+
+/**
+ * Chat sessions and memory helpers.
+ */
+export async function getSessionById(db, sessionId, userId) {
+  if (!sessionId) return null;
+  return db
+    .prepare("SELECT * FROM chat_sessions WHERE id = ? AND user_id = ?")
+    .bind(sessionId, String(userId))
+    .first();
+}
+
+export async function getSessionByThread(db, userId, threadId) {
+  if (!threadId) return null;
+  return db
+    .prepare("SELECT * FROM chat_sessions WHERE user_id = ? AND thread_id = ? ORDER BY id DESC LIMIT 1")
+    .bind(String(userId), Number(threadId))
+    .first();
+}
+
+export async function getOrCreateActiveSession(db, userId, threadId = 0, explicitSessionId = null, defaultType = "chat") {
+  const uid = String(userId);
+  const tid = Number(threadId) || 0;
+
+  if (tid > 0) {
+    const byThread = await getSessionByThread(db, uid, tid);
+    if (byThread) return byThread;
+    return createChatSession(db, uid, `تاپیک #${tid}`, tid, defaultType);
+  }
+
+  if (explicitSessionId) {
+    const byId = await getSessionById(db, explicitSessionId, uid);
+    if (byId) return byId;
+  }
+
+  const latest = await db
+    .prepare("SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1")
+    .bind(uid)
+    .first();
+  if (latest) return latest;
+
+  return createChatSession(db, uid, "گفتگوی اول", 0, defaultType);
+}
+
+export async function createChatSession(db, userId, title = "گفتگوی جدید", threadId = 0, sessionType = "chat") {
+  const now = Math.floor(Date.now() / 1000);
+  const uid = String(userId);
+  const tid = Number(threadId) || 0;
+  const stype = sessionType === "translate" || sessionType === "transcribe" ? sessionType : "chat";
+  const res = await db
+    .prepare(
+      `INSERT INTO chat_sessions (user_id, thread_id, session_type, title, summary, msg_count, updated_at)
+       VALUES (?, ?, ?, ?, '', 0, ?)`
+    )
+    .bind(uid, tid, stype, title, now)
+    .run();
+  const id = res.meta?.last_row_id;
+  if (id) {
+    await updateUserFields(db, uid, { active_chat_id: id, mode: stype });
+  }
+  return db.prepare("SELECT * FROM chat_sessions WHERE id = ?").bind(id).first();
+}
+
+export async function listChatSessions(db, userId, limit = 15) {
+  const { results } = await db
+    .prepare("SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?")
+    .bind(String(userId), limit)
+    .all();
+  return results || [];
+}
+
+export async function renameChatSession(db, sessionId, userId, title) {
+  const now = Math.floor(Date.now() / 1000);
+  await db
+    .prepare("UPDATE chat_sessions SET title = ?, updated_at = ? WHERE id = ? AND user_id = ?")
+    .bind(title.slice(0, 60), now, sessionId, String(userId))
+    .run();
+}
+
+export async function deleteChatSession(db, sessionId, userId) {
+  await db.batch([
+    db.prepare("DELETE FROM chat_messages WHERE session_id = ?").bind(sessionId),
+    db.prepare("DELETE FROM chat_sessions WHERE id = ? AND user_id = ?").bind(sessionId, String(userId)),
+  ]);
+}
+
+export async function clearChatMessages(db, sessionId) {
+  const now = Math.floor(Date.now() / 1000);
+  await db.batch([
+    db.prepare("DELETE FROM chat_messages WHERE session_id = ?").bind(sessionId),
+    db
+      .prepare("UPDATE chat_sessions SET summary = '', msg_count = 0, updated_at = ? WHERE id = ?")
+      .bind(now, sessionId),
+  ]);
+}
+
+export async function getRecentChatMessages(db, sessionId, limit = 14) {
+  const { results } = await db
+    .prepare(
+      "SELECT id, role, content, created_at FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?"
+    )
+    .bind(sessionId, limit)
+    .all();
+  return (results || []).reverse();
+}
+
+export async function appendChatTurn(db, sessionId, userText, assistantText, autoTitle = null) {
+  const now = Math.floor(Date.now() / 1000);
+  const stmts = [
+    db
+      .prepare("INSERT INTO chat_messages (session_id, role, content, created_at) VALUES (?, 'user', ?, ?)")
+      .bind(sessionId, userText, now),
+    db
+      .prepare("INSERT INTO chat_messages (session_id, role, content, created_at) VALUES (?, 'assistant', ?, ?)")
+      .bind(sessionId, assistantText, now + 1),
+  ];
+  if (autoTitle) {
+    stmts.push(
+      db
+        .prepare("UPDATE chat_sessions SET msg_count = msg_count + 2, title = ?, updated_at = ? WHERE id = ?")
+        .bind(autoTitle.slice(0, 48), now + 1, sessionId)
+    );
+  } else {
+    stmts.push(
+      db
+        .prepare("UPDATE chat_sessions SET msg_count = msg_count + 2, updated_at = ? WHERE id = ?")
+        .bind(now + 1, sessionId)
+    );
+  }
+  await db.batch(stmts);
+}
+
+export async function updateSessionSummary(db, sessionId, summary) {
+  await db
+    .prepare("UPDATE chat_sessions SET summary = ? WHERE id = ?")
+    .bind(summary.slice(0, 1500), sessionId)
+    .run();
+}
+
+/**
+ * Retry cache for inline one-tap model retry & quick re-translate buttons.
+ */
+export async function saveRetryCache(db, entry) {
+  const now = Math.floor(Date.now() / 1000);
+  const id = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  await db.batch([
+    db.prepare("DELETE FROM retry_cache WHERE created_at < ?").bind(now - 86400),
+    db
+      .prepare(
+        `INSERT INTO retry_cache (
+          id, user_id, chat_id, thread_id, reply_to_msg_id, kind, target_lang, tone, text_payload, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        id,
+        String(entry.userId),
+        String(entry.chatId),
+        entry.threadId || null,
+        entry.replyToMsgId || null,
+        entry.kind || "translate",
+        entry.targetLang || null,
+        entry.tone || "natural",
+        entry.textPayload,
+        now
+      ),
+  ]);
+  return id;
+}
+
+export async function getRetryCache(db, id) {
+  return db.prepare("SELECT * FROM retry_cache WHERE id = ?").bind(id).first();
+}
+
+/**
+ * Webhook update_id idempotency guard. Returns true if newly recorded, false if duplicate.
+ */
+export async function markUpdateProcessed(db, updateId) {
+  const now = Math.floor(Date.now() / 1000);
+  const res = await db
+    .prepare("INSERT OR IGNORE INTO processed_updates (update_id, created_at) VALUES (?, ?)")
+    .bind(updateId, now)
+    .run();
+  const inserted = (res.meta?.changes || 0) > 0;
+  // Prune old update IDs opportunistically
+  if (inserted && updateId % 25 === 0) {
+    await db.prepare("DELETE FROM processed_updates WHERE created_at < ?").bind(now - 172800).run();
+  }
+  return inserted;
+}
