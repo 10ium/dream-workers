@@ -401,3 +401,50 @@ export async function markUpdateProcessed(db, updateId) {
   }
   return inserted;
 }
+
+/**
+ * TinyASR Mini App job storage (stores only file_id metadata, never raw audio bytes or tokens).
+ */
+export async function createMiniAppJob(db, job) {
+  const now = Math.floor(Date.now() / 1000);
+  const rand = new Uint8Array(16);
+  crypto.getRandomValues(rand);
+  const id = Array.from(rand, (b) => b.toString(16).padStart(2, "0")).join("");
+
+  await db
+    .prepare(
+      `INSERT INTO miniapp_jobs (
+        id, user_id, chat_id, thread_id, reply_to_msg_id,
+        file_id, file_size, duration, mime_type, media_kind, status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
+    )
+    .bind(
+      id,
+      String(job.userId),
+      String(job.chatId),
+      job.threadId || null,
+      job.replyToMsgId || null,
+      job.fileId,
+      job.fileSize || 0,
+      job.duration || 0,
+      job.mimeType || "audio/ogg",
+      job.mediaKind || "voice",
+      now
+    )
+    .run();
+
+  return id;
+}
+
+export async function getMiniAppJob(db, id) {
+  if (!id) return null;
+  const row = await db.prepare("SELECT * FROM miniapp_jobs WHERE id = ?").bind(String(id)).first();
+  if (!row) return null;
+  const ageSec = Math.floor(Date.now() / 1000) - (row.created_at || 0);
+  if (ageSec > 86400) return null;
+  return row;
+}
+
+export async function markMiniAppJobDone(db, id) {
+  await db.prepare("UPDATE miniapp_jobs SET status = 'done' WHERE id = ?").bind(String(id)).run();
+}

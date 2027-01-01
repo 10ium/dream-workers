@@ -181,12 +181,6 @@ export async function executeTranslation({
     headerHtml = `⚠️ <i>مدل ${escapeHtml(origName)} در دسترس نبود؛ با <b>${escapeHtml(usedModel.shortLabel)}</b> ترجمه شد:</i>`;
   }
 
-  let footerHtml = "";
-  if (userRecord.show_model_badge !== 0) {
-    const toneNote = toneKey !== "natural" && usedModel.supportsTone ? ` • ${TONES[toneKey]?.labelFa}` : "";
-    footerHtml = `<i>🌐 ${escapeHtml(langInfo?.fa || targetLang)} • ✨ ${escapeHtml(usedModel.shortLabel)}${escapeHtml(toneNote)}</i>`;
-  }
-
   let retryId = null;
   if (!inGroup) {
     retryId = await saveRetryCache(db, {
@@ -207,6 +201,10 @@ export async function executeTranslation({
     retryId,
     targetLang,
     mode: "translate",
+    modelLabel: usedModel.shortLabel,
+    langLabel: langInfo?.fa || targetLang,
+    copyText: aiResult.text,
+    showModelBadge: userRecord.show_model_badge !== 0,
   });
 
   await deliverLongHtml({
@@ -218,7 +216,7 @@ export async function executeTranslation({
     bodyText: aiResult.text,
     asMarkdownHtml: false,
     headerHtml,
-    footerHtml,
+    footerHtml: "",
     replyMarkup: markup,
   });
 }

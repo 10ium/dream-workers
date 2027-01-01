@@ -25,6 +25,7 @@ import {
 } from "./handlers/chat.js";
 import { executeTranslation, handleTranslateCommandMessage, parseTranslateCommand } from "./handlers/commands.js";
 import { handleCallbackQuery, handleInlineQuery } from "./handlers/inline.js";
+import { handleMiniAppRequest } from "./handlers/miniapp.js";
 import { buildGroupSettingsPayload, buildSettingsMainPayload, handlePendingUserInput } from "./handlers/settings.js";
 import {
   buildHomeDashboardPayload,
@@ -598,6 +599,10 @@ export default {
       });
     }
 
+    if (url.pathname === "/miniapp" || url.pathname === "/miniapp/audio" || url.pathname === "/miniapp/result") {
+      return handleMiniAppRequest(request, env);
+    }
+
     if (request.method === "POST" && url.pathname === "/webhook") {
       if (!env.WEBHOOK_SECRET) {
         return new Response("Missing webhook secret", { status: 500 });
@@ -614,7 +619,7 @@ export default {
         return new Response("Invalid JSON", { status: 400 });
       }
 
-      ctx.waitUntil(processUpdate(env, update));
+      ctx.waitUntil(processUpdate({ ...env, PUBLIC_BASE_URL: url.origin }, update));
       return new Response("OK", { status: 200 });
     }
 

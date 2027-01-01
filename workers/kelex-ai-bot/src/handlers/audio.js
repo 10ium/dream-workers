@@ -1,10 +1,10 @@
 import { checkAudioFeatureAccess } from "../access.js";
 import { executeAudioTranscription } from "../ai.js";
 import { MODELS } from "../config.js";
-import { saveRetryCache } from "../db.js";
+import { createMiniAppJob, saveRetryCache } from "../db.js";
 import { escapeHtml } from "../formatter.js";
 import { callTelegram, deliverLongHtml, editHtmlMessage, sendHtmlMessage, sendTyping } from "../telegram.js";
-import { extractThreadId, handleModelFailure, isGroupChat } from "./shared.js";
+import { buildCopyButton, extractThreadId, handleModelFailure, isGroupChat } from "./shared.js";
 
 const MAX_TG_FILE_BYTES = 20 * 1024 * 1024;
 
@@ -69,6 +69,32 @@ export function extractAudioMedia(msg) {
   return null;
 }
 
+export async function buildTinyAsrWebAppButton({ db, env, userRecord, chat, threadId, targetMsg, media }) {
+  if (!media || isGroupChat(chat)) return null;
+  if (media.kind === "video" || media.kind === "video_note") return null;
+  const baseUrl = String(env?.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
+  if (!baseUrl.startsWith("https://")) return null;
+  try {
+    const jobId = await createMiniAppJob(db, {
+      userId: userRecord.user_id,
+      chatId: chat.id,
+      threadId,
+      replyToMsgId: targetMsg.message_id,
+      fileId: media.fileId,
+      fileSize: media.fileSize,
+      duration: media.duration,
+      mimeType: media.mimeType,
+      mediaKind: media.kind,
+    });
+    return {
+      text: "📱 تبدیل به متن",
+      web_app: { url: `${baseUrl}/miniapp?job=${jobId}` },
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function handleAudioTranscription({
   db,
   env,
@@ -97,8 +123,27 @@ export async function handleAudioTranscription({
     return;
   }
 
+  const tinyAsrEnabled = settings.audio_allow_tinyasr !== "0";
+  const tinyBtn =
+    !inGroup && tinyAsrEnabled
+      ? await buildTinyAsrWebAppButton({ db, env, userRecord, chat, threadId, targetMsg, media })
+      : null;
+
   const audioPerm = await checkAudioFeatureAccess(db, env, settings, userRecord.user_id);
   if (!audioPerm.allowed) {
+    if (tinyBtn) {
+      await sendHtmlMessage(
+        token,
+        chat.id,
+        "🎙 برای تبدیل رایگان و آفلاین این ویس به متن (بدون نیاز به API، روی دستگاه خودت) روی دکمه زیر بزن:",
+        {
+          threadId,
+          replyToMessageId: targetMsg.message_id,
+          replyMarkup: { inline_keyboard: [[tinyBtn]] },
+        }
+      );
+      return;
+    }
     await sendHtmlMessage(
       token,
       chat.id,
@@ -188,14 +233,23 @@ export async function handleAudioTranscription({
     headerHtml = `⚠️ <i>مدل ${escapeHtml(origName)} در دسترس نبود؛ با <b>${escapeHtml(usedModel.shortLabel)}</b> استخراج شد:</i>`;
   }
 
-  const footerParts = [`🎙 ${kindFa}`];
-  if (userRecord.show_model_badge !== 0) footerParts.push(`✨ ${usedModel.shortLabel}`);
-  if (aiResult.elapsedSec) footerParts.push(`⏱ ${aiResult.elapsedSec} ثانیه`);
-  const footerHtml = `<i>${escapeHtml(footerParts.join(" • "))}</i>`;
+  const badgeParts = [];
+  if (userRecord.show_model_badge !== 0) badgeParts.push(`🎙 ${usedModel.shortLabel}`);
+  if (aiResult.elapsedSec) badgeParts.push(`⏱ ${aiResult.elapsedSec}s`);
+  const modelBtnLabel = badgeParts.join(" • ");
+  const copyBtn = buildCopyButton(aiResult.text);
 
   let markup;
   if (inGroup) {
-    markup = { inline_keyboard: [[{ text: "🗑 حذف", callback_data: `del:${userRecord.user_id}` }]] };
+    const row = [];
+    if (copyBtn) row.push(copyBtn);
+    row.push({ text: "🗑 حذف", callback_data: `del:${userRecord.user_id}` });
+    markup = {
+      inline_keyboard: [
+        row,
+        ...(modelBtnLabel ? [[{ text: modelBtnLabel, callback_data: "sp:st:menu" }]] : []),
+      ],
+    };
   } else {
     const retryId = await saveRetryCache(db, {
       userId: userRecord.user_id,
@@ -207,16 +261,18 @@ export async function handleAudioTranscription({
       tone: userRecord.tone || "natural",
       textPayload: aiResult.text.slice(0, 8000),
     });
+    const topRow = [];
+    if (copyBtn) topRow.push(copyBtn);
+    if (modelBtnLabel) topRow.push({ text: modelBtnLabel, callback_data: "sp:st:menu" });
     markup = {
       inline_keyboard: [
+        ...(topRow.length ? [topRow] : []),
         [
           { text: "🇮🇷 ترجمه فارسی", callback_data: `qt:${retryId}:fa` },
           { text: "🇬🇧 ترجمه انگلیسی", callback_data: `qt:${retryId}:en` },
         ],
-        [
-          { text: "⚙️ تنظیمات", callback_data: "sp:st:menu" },
-          { text: "🏠 خانه", callback_data: "sp:nav:home" },
-        ],
+        ...(tinyBtn ? [[tinyBtn]] : []),
+        [{ text: "🏠 خانه", callback_data: "sp:nav:home" }],
       ],
     };
   }
@@ -230,7 +286,7 @@ export async function handleAudioTranscription({
     bodyText: aiResult.text,
     asMarkdownHtml: false,
     headerHtml,
-    footerHtml,
+    footerHtml: "",
     replyMarkup: markup,
   });
 }

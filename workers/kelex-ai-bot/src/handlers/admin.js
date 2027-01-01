@@ -37,7 +37,7 @@ export async function buildAdminHomePayload(db, settings) {
     `• دسترسی گروه‌ها: <b>${POLICY_LABELS[settings.group_mode] || settings.group_mode}</b>\n` +
     `• اعضای گروه‌های مجاز: <b>${settings.group_allow_all_members === "1" ? "همه آزاد" : "تابع لیست کاربر"}</b>\n` +
     `• دسترسی چت‌بات: <b>${POLICY_LABELS[settings.chat_access_mode] || settings.chat_access_mode}</b>\n` +
-    `• دسترسی صوت‌نگار: <b>${POLICY_LABELS[settings.audio_access_mode] || settings.audio_access_mode}</b> (جمنای: ${settings.audio_allow_gemini !== "0" ? "✅" : "❌"} | ویسپر: ${settings.audio_allow_whisper !== "0" ? "✅" : "❌"})\n` +
+    `• دسترسی صوت‌نگار: <b>${POLICY_LABELS[settings.audio_access_mode] || settings.audio_access_mode}</b> (جمنای: ${settings.audio_allow_gemini !== "0" ? "✅" : "❌"} | ویسپر: ${settings.audio_allow_whisper !== "0" ? "✅" : "❌"} | TinyASR: ${settings.audio_allow_tinyasr !== "0" ? "✅" : "❌"})\n` +
     `• کلید شخصی کاربران: <b>${settings.allow_user_keys !== "0" ? "✅ آزاد" : "🔒 بسته"}</b>`;
 
   const rows = [
@@ -121,6 +121,12 @@ async function buildScopePanel(db, scope, title, modeKey, currentMode, includeGr
       {
         text: `🆓 ویسپر کلادفلر: ${settings.audio_allow_whisper !== "0" ? "✅ روشن" : "❌ خاموش"}`,
         callback_data: "adm:taud:whi",
+      },
+    ]);
+    rows.push([
+      {
+        text: `📱 TinyASR آفلاین (همه): ${settings.audio_allow_tinyasr !== "0" ? "✅ روشن" : "❌ خاموش"}`,
+        callback_data: "adm:taud:tiny",
       },
     ]);
   }
@@ -250,7 +256,12 @@ export async function handleAdminCallbacks(db, env, userRecord, cb, parts, spawn
   }
 
   if (action === "taud") {
-    const key = parts[2] === "whi" ? "audio_allow_whisper" : "audio_allow_gemini";
+    const key =
+      parts[2] === "whi"
+        ? "audio_allow_whisper"
+        : parts[2] === "tiny"
+        ? "audio_allow_tinyasr"
+        : "audio_allow_gemini";
     const next = settings[key] !== "0" ? "0" : "1";
     await setSetting(db, key, next);
     const updated = await getAllSettings(db);

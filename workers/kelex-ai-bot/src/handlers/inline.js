@@ -434,8 +434,7 @@ export async function handleCallbackQuery(db, env, cb) {
     const headerHtml = res.fallbackFrom
       ? `⚠️ <i>با مدل جایگزین <b>${escapeHtml(usedModel.shortLabel)}</b> انجام شد:</i>`
       : "";
-    const footerHtml =
-      userRecord.show_model_badge !== 0 ? `<i>✨ ${escapeHtml(usedModel.shortLabel)}</i>` : "";
+    const langFa = ISO_LANGUAGES[targetLang]?.[1] || targetLang;
 
     const markup = buildTranslationMarkup({
       isGroup: isGroupChat(cb.message.chat),
@@ -443,6 +442,10 @@ export async function handleCallbackQuery(db, env, cb) {
       retryId: cacheId,
       targetLang,
       mode,
+      modelLabel: usedModel.shortLabel,
+      langLabel: mode === "translate" ? langFa : "",
+      copyText: res.text,
+      showModelBadge: userRecord.show_model_badge !== 0,
     });
 
     await deliverLongHtml({
@@ -454,7 +457,7 @@ export async function handleCallbackQuery(db, env, cb) {
       bodyText: res.text,
       asMarkdownHtml: mode === "chat",
       headerHtml,
-      footerHtml,
+      footerHtml: "",
       replyMarkup: markup,
     });
     return;

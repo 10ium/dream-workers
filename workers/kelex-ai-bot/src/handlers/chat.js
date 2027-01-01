@@ -28,7 +28,7 @@ import {
   sendTyping,
 } from "../telegram.js";
 import { gatherSmartToolContext } from "../tools.js";
-import { extractThreadId, handleModelFailure, isGroupChat } from "./shared.js";
+import { buildCopyButton, extractThreadId, handleModelFailure, isGroupChat } from "./shared.js";
 
 /**
  * Kelex Workspaces & Chat Mode: unified named sessions (Translator or AI Chat),
@@ -361,23 +361,38 @@ export async function handleChatPrompt({
     headerHtml = `⚠️ <i>مدل ${escapeHtml(origName)} در دسترس نبود؛ پاسخ با <b>${escapeHtml(usedModel.shortLabel)}</b>:</i>`;
   }
 
-  const footerParts = [];
-  if (usedTools.length > 0) footerParts.push(`🔎 ${usedTools.join("، ")}`);
-  if (userRecord.show_model_badge !== 0) footerParts.push(`🤖 ${usedModel.shortLabel}`);
-  if (session && !inGroup) footerParts.push(`💬 ${session.title}`);
-  const footerHtml = footerParts.length ? `<i>${escapeHtml(footerParts.join(" • "))}</i>` : "";
+  const badgeParts = [];
+  if (usedTools.length > 0) badgeParts.push(`🔎 ${usedTools.join("، ")}`);
+  if (userRecord.show_model_badge !== 0) badgeParts.push(`🤖 ${usedModel.shortLabel}`);
+  const modelBtnLabel = badgeParts.join(" • ");
+  const copyBtn = buildCopyButton(aiResult.text);
 
-  const markup = inGroup
-    ? { inline_keyboard: [[{ text: "🗑 حذف", callback_data: `del:${userRecord.user_id}` }]] }
-    : {
-        inline_keyboard: [
-          [
-            { text: "💬 چت‌ها", callback_data: "sp:ch:menu" },
-            { text: "⚙️ تنظیمات", callback_data: "sp:st:menu" },
-            { text: "🏠 خانه", callback_data: "sp:nav:home" },
-          ],
+  let markup;
+  if (inGroup) {
+    const row = [];
+    if (copyBtn) row.push(copyBtn);
+    row.push({ text: "🗑 حذف", callback_data: `del:${userRecord.user_id}` });
+    markup = {
+      inline_keyboard: [
+        row,
+        ...(modelBtnLabel ? [[{ text: modelBtnLabel, callback_data: "sp:st:menu" }]] : []),
+      ],
+    };
+  } else {
+    const topRow = [];
+    if (copyBtn) topRow.push(copyBtn);
+    if (modelBtnLabel) topRow.push({ text: modelBtnLabel, callback_data: "sp:st:menu" });
+    markup = {
+      inline_keyboard: [
+        ...(topRow.length ? [topRow] : []),
+        [
+          { text: "💬 چت‌ها", callback_data: "sp:ch:menu" },
+          ...(topRow.length ? [] : [{ text: "⚙️ تنظیمات", callback_data: "sp:st:menu" }]),
+          { text: "🏠 خانه", callback_data: "sp:nav:home" },
         ],
-      };
+      ],
+    };
+  }
 
   const deliveredId = await deliverLongHtml({
     token,
@@ -388,7 +403,7 @@ export async function handleChatPrompt({
     bodyText: aiResult.text,
     asMarkdownHtml: true,
     headerHtml,
-    footerHtml,
+    footerHtml: "",
     replyMarkup: markup,
   });
 

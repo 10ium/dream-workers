@@ -182,32 +182,62 @@ export function extractForwardedUser(msg) {
   return { ok: false, hidden: false };
 }
 
+export function buildCopyButton(text) {
+  const clean = String(text || "").trim();
+  if (!clean || clean.length > 256) return null;
+  return { text: "📋 کپی", copy_text: { text: clean } };
+}
+
 /**
  * Build inline keyboard buttons placed under translated messages.
+ * Keeps the message body pure (no text footer) while showing model/lang on a clickable button.
  */
-export function buildTranslationMarkup({ isGroup, senderUserId, retryId, targetLang, mode = "translate" }) {
+export function buildTranslationMarkup({
+  isGroup,
+  senderUserId,
+  retryId,
+  targetLang,
+  mode = "translate",
+  modelLabel = "",
+  langLabel = "",
+  copyText = "",
+  showModelBadge = true,
+}) {
+  const copyBtn = buildCopyButton(copyText);
   if (isGroup) {
-    return {
-      inline_keyboard: [
-        [{ text: "🗑 حذف", callback_data: `del:${senderUserId}` }],
-      ],
-    };
+    const row = [];
+    if (copyBtn) row.push(copyBtn);
+    row.push({ text: "🗑 حذف", callback_data: `del:${senderUserId}` });
+    const rows = [row];
+    if (showModelBadge && modelLabel) {
+      rows.push([{ text: `${langLabel ? `🌐 ${langLabel} • ` : "✨ "}${modelLabel}`, callback_data: "sp:st:menu" }]);
+    }
+    return { inline_keyboard: rows };
   }
   if (mode === "translate" && retryId) {
     const flipLang = targetLang === "fa" ? "en" : "fa";
     const flipLabel = flipLang === "fa" ? "🇮🇷 فارسی" : "🇬🇧 انگلیسی";
-    return {
-      inline_keyboard: [
-        [
-          { text: flipLabel, callback_data: `qt:${retryId}:${flipLang}` },
-          { text: "✨ دقیق‌تر", callback_data: `qt:${retryId}:better` },
-        ],
-        [
-          { text: "⚙️ تنظیمات", callback_data: "sp:st:menu" },
-          { text: "🏠 خانه", callback_data: "sp:nav:home" },
-        ],
-      ],
-    };
+    const rows = [];
+    const topRow = [];
+    if (copyBtn) topRow.push(copyBtn);
+    if (showModelBadge && modelLabel) {
+      topRow.push({
+        text: `${langLabel ? `🌐 ${langLabel} • ` : "✨ "}${modelLabel}`,
+        callback_data: "sp:st:menu",
+      });
+    } else if (!copyBtn) {
+      topRow.push({ text: "⚙️ تنظیمات", callback_data: "sp:st:menu" });
+    }
+    if (topRow.length) rows.push(topRow);
+    rows.push([
+      { text: flipLabel, callback_data: `qt:${retryId}:${flipLang}` },
+      { text: "✨ دقیق‌تر", callback_data: `qt:${retryId}:better` },
+    ]);
+    rows.push([{ text: "🏠 خانه", callback_data: "sp:nav:home" }]);
+    return { inline_keyboard: rows };
+  }
+  if (copyBtn) {
+    return { inline_keyboard: [[copyBtn]] };
   }
   return undefined;
 }

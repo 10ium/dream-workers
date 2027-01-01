@@ -99,6 +99,20 @@ def apply_d1_schema(acc_id, cf_token, db_uuid, schema_path):
     migrations = [
         "ALTER TABLE chat_sessions ADD COLUMN session_type TEXT NOT NULL DEFAULT 'chat';",
         "ALTER TABLE users ADD COLUMN audio_model TEXT NOT NULL DEFAULT 'g36';",
+        """CREATE TABLE IF NOT EXISTS miniapp_jobs (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          chat_id TEXT NOT NULL,
+          thread_id INTEGER DEFAULT NULL,
+          reply_to_msg_id INTEGER DEFAULT NULL,
+          file_id TEXT NOT NULL,
+          file_size INTEGER NOT NULL DEFAULT 0,
+          duration INTEGER NOT NULL DEFAULT 0,
+          mime_type TEXT NOT NULL DEFAULT 'audio/ogg',
+          media_kind TEXT NOT NULL DEFAULT 'voice',
+          status TEXT NOT NULL DEFAULT 'pending',
+          created_at INTEGER NOT NULL
+        );""",
     ]
     for mig in migrations:
         try:

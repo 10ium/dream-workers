@@ -98,3 +98,21 @@ CREATE TABLE IF NOT EXISTS processed_updates (
 
 CREATE INDEX IF NOT EXISTS idx_processed_updates_created
   ON processed_updates(created_at);
+
+CREATE TABLE IF NOT EXISTS miniapp_jobs (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  chat_id TEXT NOT NULL,
+  thread_id INTEGER DEFAULT NULL,
+  reply_to_msg_id INTEGER DEFAULT NULL,
+  file_id TEXT NOT NULL,
+  file_size INTEGER NOT NULL DEFAULT 0,
+  duration INTEGER NOT NULL DEFAULT 0,
+  mime_type TEXT NOT NULL DEFAULT 'audio/ogg',
+  media_kind TEXT NOT NULL DEFAULT 'voice',
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_miniapp_jobs_created
+  ON miniapp_jobs(created_at);
