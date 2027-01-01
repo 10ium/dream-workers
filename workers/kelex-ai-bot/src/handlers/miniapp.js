@@ -285,12 +285,15 @@ async function decodeTo16kMono(arrayBuf) {
   const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
   const duration = decoded.duration;
   const targetRate = 16000;
-  const frameCount = Math.ceil(duration * targetRate);
+  // Pad 0.8s leading silence + 0.6s trailing silence so Silero VAD never clips the opening words
+  const leadSec = 0.8;
+  const trailSec = 0.6;
+  const frameCount = Math.ceil((duration + leadSec + trailSec) * targetRate);
   const offline = new OfflineAudioContext(1, frameCount, targetRate);
   const src = offline.createBufferSource();
   src.buffer = decoded;
   src.connect(offline.destination);
-  src.start(0);
+  src.start(leadSec);
   const rendered = await offline.startRendering();
   try { await ctx.close(); } catch {}
   return rendered.getChannelData(0);
