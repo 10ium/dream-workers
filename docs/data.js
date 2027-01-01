@@ -198,7 +198,7 @@ window.WORKERS_DATA = [
   {
     id: "config-decryptor-bot",
     name: "ربات و پنل رمزگشای کانفیگ وی‌پی‌ان (Config Decryptor)",
-    version: "v2.3.0",
+    version: "v2.4.0",
     updatedAt: "۱۴۰۵/۱۰/۱۱",
     category: "ربات تلگرام",
     summary: "یک ربات کامل تلگرام و پنل وب فارسی که فایل‌های قفل‌شده برنامه‌های وی‌پی‌ان (مثل NapsternetV، HTTP Injector، Dark Tunnel، HTTP Custom، SocksIP، V2Box، ZedSecure، TLS Tunnel و OpenVPN) و لینک‌های اشتراک را بازگشایی کرده و به کانفیگ استاندارد Xray، Sing-box و Mihomo تبدیل می‌کند.",
