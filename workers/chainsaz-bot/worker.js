@@ -488,7 +488,7 @@ export class UserStateDO {
         await this.state.storage.deleteAlarm();
         st.pendingStage = null;
         this.saveUserState(st);
-        return sendEntryPrompt(this.env, chatId, st, 0, "🗑 صف <b>ورودی‌ها</b> پاک شد.");
+        return sendEntryPrompt(this.env, chatId, st, 0, "🗑 لیست <b>سرور اول</b> پاک شد.");
       }
       if (st.step === "COLLECT_EXIT") {
         this.clearStage("exit");
@@ -501,10 +501,10 @@ export class UserStateDO {
           st,
           this.getStageCount("entry"),
           0,
-          "🗑 صف <b>خروجی‌ها</b> پاک شد."
+          "🗑 لیست <b>سرور دوم</b> پاک شد."
         );
       }
-      return sendMessage(this.env.BOT_TOKEN, chatId, "ℹ️ در حال حاضر در مرحله جمع‌آوری صف نیستید.");
+      return sendMessage(this.env.BOT_TOKEN, chatId, "ℹ️ الان در مرحله ارسال کانفیگ نیستید.");
     }
 
     if (cmd === "/back") {
@@ -516,7 +516,7 @@ export class UserStateDO {
           chatId,
           st,
           this.getStageCount("entry"),
-          "⬅️ برگشتید به مرحله ۱ (ورودی‌ها). صف قبلی حفظ شده است."
+          "⬅️ برگشتید به مرحله ۱ (سرور اول). لیست قبلی حفظ شده است."
         );
       }
       st.step = "IDLE";
@@ -532,7 +532,7 @@ export class UserStateDO {
           return sendMessage(
             this.env.BOT_TOKEN,
             chatId,
-            "⚠️ حداقل یک کانفیگ ورودی بفرستید تا به مرحله بعد برویم."
+            "⚠️ لطفاً حداقل یک کانفیگ به‌عنوان «سرور اول» بفرستید تا به مرحله بعد برویم."
           );
         }
         st.step = "COLLECT_EXIT";
@@ -545,7 +545,7 @@ export class UserStateDO {
       return sendMessage(
         this.env.BOT_TOKEN,
         chatId,
-        "⚠️ برای ساخت خروجی باید حداقل ۱ کانفیگ ورودی ثبت شده باشد.\nبرای شروع دستور /new را بزنید."
+        "⚠️ برای ساخت فایل نهایی باید حداقل یک «سرور اول» ثبت شده باشد.\nبرای شروع دستور /new را بزنید."
       );
     }
 
@@ -658,13 +658,13 @@ export class UserStateDO {
     if (entries.length > 0) {
       const delRow = [];
       entries.slice(0, 5).forEach((_, idx) => {
-        delRow.push({ text: `🗑 ورودی ${idx + 1}`, callback_data: `DEL_E_${idx + 1}` });
+        delRow.push({ text: `🗑 ۱-${idx + 1}`, callback_data: `DEL_E_${idx + 1}` });
       });
       kb.push(delRow);
       if (entries.length > 5) {
         kb.push(
           entries.slice(5, 10).map((_, idx) => ({
-            text: `🗑 ورودی ${idx + 6}`,
+            text: `🗑 ۱-${idx + 6}`,
             callback_data: `DEL_E_${idx + 6}`,
           }))
         );
@@ -673,28 +673,28 @@ export class UserStateDO {
     if (exits.length > 0) {
       kb.push(
         exits.slice(0, 5).map((_, idx) => ({
-          text: `🗑 خروجی ${idx + 1}`,
+          text: `🗑 ۲-${idx + 1}`,
           callback_data: `DEL_X_${idx + 1}`,
         }))
       );
       if (exits.length > 5) {
         kb.push(
           exits.slice(5, 10).map((_, idx) => ({
-            text: `🗑 خروجی ${idx + 6}`,
+            text: `🗑 ۲-${idx + 6}`,
             callback_data: `DEL_X_${idx + 6}`,
           }))
         );
       }
     }
     kb.push([
-      ...(entries.length > 0 ? [{ text: "✅ ساخت خروجی", callback_data: "BUILD_MENU" }] : []),
-      { text: "🏠 منوی اصلی", callback_data: "MENU_MAIN" },
+      ...(entries.length > 0 ? [{ text: "✅ ساخت فایل", callback_data: "BUILD_MENU" }] : []),
+      { text: "🏠 منو", callback_data: "MENU_MAIN" },
     ]);
 
     return sendMessage(
       this.env.BOT_TOKEN,
       chatId,
-      `📋 <b>وضعیت صف فعلی شما:</b>\n\n📥 <b>ورودی‌ها (${entries.length}/${LIMITS.MAX_ENTRIES}):</b>\n${eList}\n\n📤 <b>خروجی‌ها (${exits.length}/${LIMITS.MAX_EXITS}):</b>\n${xList}`,
+      `📋 <b>لیست کانفیگ‌های ذخیره‌شده:</b>\n\n📥 <b>سرور اول — مسیر اتصال (${entries.length}/${LIMITS.MAX_ENTRIES}):</b>\n${eList}\n\n📤 <b>سرور دوم — مقصد نهایی (${exits.length}/${LIMITS.MAX_EXITS}):</b>\n${xList}`,
       { inline_keyboard: kb }
     );
   }
@@ -742,21 +742,21 @@ export class UserStateDO {
       if (data === "GO_ENTRY") {
         st.step = "COLLECT_ENTRY";
         this.saveUserState(st);
-        return sendEntryPrompt(this.env, chatId, st, this.getStageCount("entry"), "⬅️ برگشتید به مرحله ۱ (ورودی‌ها).");
+        return sendEntryPrompt(this.env, chatId, st, this.getStageCount("entry"), "⬅️ برگشتید به مرحله ۱ (سرور اول).");
       }
       if (data === "GO_EXIT") {
         const eCount = this.getStageCount("entry");
-        if (eCount === 0) return sendMessage(this.env.BOT_TOKEN, chatId, "⚠️ حداقل یک کانفیگ ورودی ارسال کنید.");
+        if (eCount === 0) return sendMessage(this.env.BOT_TOKEN, chatId, "⚠️ لطفاً اول حداقل یک کانفیگ به‌عنوان سرور اول بفرستید.");
         st.step = "COLLECT_EXIT";
         this.saveUserState(st);
         return sendExitPrompt(this.env, chatId, st, eCount, this.getStageCount("exit"));
       }
       if (data === "POP_ENTRY") {
-        return sendEntryPrompt(this.env, chatId, st, this.popLast("entry"), "↩️ آخرین مورد از صف ورودی حذف شد.");
+        return sendEntryPrompt(this.env, chatId, st, this.popLast("entry"), "↩️ آخرین کانفیگ از لیست سرور اول حذف شد.");
       }
       if (data === "CLEAR_ENTRY") {
         this.clearStage("entry");
-        return sendEntryPrompt(this.env, chatId, st, 0, "🗑 صف ورودی‌ها پاک شد.");
+        return sendEntryPrompt(this.env, chatId, st, 0, "🗑 لیست سرور اول پاک شد.");
       }
       if (data === "POP_EXIT") {
         return sendExitPrompt(
@@ -765,12 +765,12 @@ export class UserStateDO {
           st,
           this.getStageCount("entry"),
           this.popLast("exit"),
-          "↩️ آخرین مورد از صف خروجی حذف شد."
+          "↩️ آخرین کانفیگ از لیست سرور دوم حذف شد."
         );
       }
       if (data === "CLEAR_EXIT") {
         this.clearStage("exit");
-        return sendExitPrompt(this.env, chatId, st, this.getStageCount("entry"), 0, "🗑 صف خروجی‌ها پاک شد.");
+        return sendExitPrompt(this.env, chatId, st, this.getStageCount("entry"), 0, "🗑 لیست سرور دوم پاک شد.");
       }
       if (data === "SHOW_QUEUE") return this.sendQueueSummary(chatId, st);
       if (data === "SHOW_HELP") return sendHelp(this.env, chatId);
@@ -815,20 +815,20 @@ export class UserStateDO {
       const exits = this.getStageProxies("exit").map((x) => x.proxy);
       const navKb = {
         inline_keyboard: [
-          [{ text: "⬅️ برگشت به انتخاب خروجی", callback_data: "BUILD_MENU" }],
+          [{ text: "⬅️ انتخاب خروجی", callback_data: "BUILD_MENU" }],
           [{ text: "🔄 شروع جدید", callback_data: "START_NEW" }],
         ],
       };
 
       if (data === "OUT_MIHOMO") {
-        if (entries.length === 0) return sendMessage(this.env.BOT_TOKEN, chatId, "⚠️ صف ورودی خالی است.");
+        if (entries.length === 0) return sendMessage(this.env.BOT_TOKEN, chatId, "⚠️ لیست سرور اول خالی است.");
         const yamlStr = buildMihomoYaml(entries, exits, st.settings);
         const hasExits = exits.length > 0;
         const caption =
-          `✅ <b>${hasExits ? "کانفیگ میهومو / FlClash زنجیره‌شده آماده شد!" : "کانفیگ میهومو آماده شد!"}</b>\n\n` +
-          `• تمپلیت: <b>${st.settings.template === "full" ? "کامل (با رول‌ست)" : "سبک (مینیمال)"}</b>\n` +
-          `• حالت: <b>${!hasExits ? "مستقیم" : st.settings.chainMode === "cartesian" ? "ضرب‌دکارتی" : "گروهی پویا"}</b>\n` +
-          `• رول ضد لوپ: <b>${st.settings.loopRules ? "فعال" : "غیرفعال"}</b>`;
+          `✅ <b>${hasExits ? "فایل زنجیره‌شده برای Mihomo / FlClash آماده شد!" : "فایل آماده برای Mihomo / FlClash ساخته شد!"}</b>\n\n` +
+          `• چیدمان فایل: <b>${st.settings.template === "full" ? "کامل (تفکیک سایت‌های ایرانی)" : "سبک و ساده"}</b>\n` +
+          `• مدل اتصال: <b>${!hasExits ? "مستقیم" : st.settings.chainMode === "cartesian" ? "همه ترکیب‌ها" : "انتخاب گروهی"}</b>\n` +
+          `• ضد لوپ: <b>${st.settings.loopRules ? "فعال ✅" : "غیرفعال ❌"}</b>`;
         return sendDocument(
           this.env.BOT_TOKEN,
           chatId,
@@ -837,8 +837,8 @@ export class UserStateDO {
           caption,
           {
             inline_keyboard: [
-              [{ text: "🔗 ساخت لینک ساب‌اسکریپشن (۲۴ ساعته)", callback_data: "MAKE_SUB" }],
-              [{ text: "⚙️ تنظیمات تمپلیت", callback_data: "OPEN_SETTINGS" }],
+              [{ text: "🔗 لینک اشتراک (۲۴س)", callback_data: "MAKE_SUB" }],
+              [{ text: "⚙️ تنظیمات", callback_data: "OPEN_SETTINGS" }],
               [{ text: "🔄 شروع جدید", callback_data: "START_NEW" }],
             ],
           }
@@ -882,7 +882,7 @@ export class UserStateDO {
           `🔗 <b>لینک ساب‌اسکریپشن میهومو / FlClash آماده است!</b>\n\n<code>${subUrl}</code>\n\n⏳ اعتبار: <b>۲۴ ساعت</b> (بدون کش قدیمی؛ همیشه آخرین نسخه).`,
           {
             inline_keyboard: [
-              [{ text: "📋 کپی فوری لینک ساب", copy_text: { text: subUrl } }],
+              [{ text: "📋 کپی لینک ساب", copy_text: { text: subUrl } }],
               [{ text: "🔄 شروع جدید", callback_data: "START_NEW" }],
             ],
           }
@@ -890,7 +890,7 @@ export class UserStateDO {
       }
 
       if (data === "OUT_XRAY_JSON") {
-        if (entries.length === 0) return sendMessage(this.env.BOT_TOKEN, chatId, "⚠️ صف ورودی خالی است.");
+        if (entries.length === 0) return sendMessage(this.env.BOT_TOKEN, chatId, "⚠️ لیست سرور اول خالی است.");
         const jsonObj = buildXrayChainJson(entries, exits);
         const jsonStr = JSON.stringify(jsonObj, null, 2);
         return sendDocument(
@@ -898,13 +898,13 @@ export class UserStateDO {
           chatId,
           "chainsaz-xray-chain.json",
           jsonStr,
-          `🟠 <b>فایل زنجیره Xray (مناسب v2rayN / v2rayNG / PattNG)</b>\nاز <code>dialerProxy</code> برای زنجیره‌سازی داخلی استفاده می‌کند.`,
+          `🟠 <b>فایل زنجیره‌شده برای v2rayN / v2rayNG / PattNG</b>\nآماده وارد کردن مستقیم در برنامه (سرور اول به سرور دوم متصل شده است).`,
           navKb
         );
       }
 
       if (data === "OUT_SINGBOX_JSON") {
-        if (entries.length === 0) return sendMessage(this.env.BOT_TOKEN, chatId, "⚠️ صف ورودی خالی است.");
+        if (entries.length === 0) return sendMessage(this.env.BOT_TOKEN, chatId, "⚠️ لیست سرور اول خالی است.");
         const jsonObj = buildSingboxChainJson(entries, exits);
         const jsonStr = JSON.stringify(jsonObj, null, 2);
         return sendDocument(
@@ -912,7 +912,7 @@ export class UserStateDO {
           chatId,
           "chainsaz-singbox-chain.json",
           jsonStr,
-          `🟣 <b>فایل زنجیره sing-box (مناسب Hiddify / Throne / NekoBox / Exclave)</b>\nاز <code>detour</code> برای زنجیره‌سازی داخلی استفاده می‌کند.`,
+          `🟣 <b>فایل زنجیره‌شده برای Hiddify / Throne / NekoBox / Exclave</b>\nآماده وارد کردن مستقیم در برنامه (سرور اول به سرور دوم متصل شده است).`,
           navKb
         );
       }
@@ -922,7 +922,7 @@ export class UserStateDO {
           return sendMessage(
             this.env.BOT_TOKEN,
             chatId,
-            "⚠️ برای ساخت <code>mahsa-chain://</code> باید حداقل ۱ ورودی و ۱ خروجی ثبت شده باشد."
+            "⚠️ برای ساخت لینک زنجیره MahsaNG باید حداقل یک «سرور اول» و یک «سرور دوم» فرستاده باشید."
           );
         }
         const validEntries = entries.map((p, i) => ({ proxy: p, uri: toUri(p, `Entry-${i + 1}`) })).filter((x) => x.uri);
@@ -947,22 +947,22 @@ export class UserStateDO {
       }
 
       if (data === "OUT_URI") {
-        if (entries.length === 0) return sendMessage(this.env.BOT_TOKEN, chatId, "⚠️ صف ورودی خالی است.");
-        const entryUris = entries.map((p, i) => toUri(p, `Entry-${i + 1}`)).filter(Boolean);
-        const exitUris = exits.map((p, i) => toUri(p, `Exit-${i + 1}`)).filter(Boolean);
+        if (entries.length === 0) return sendMessage(this.env.BOT_TOKEN, chatId, "⚠️ لیست سرور اول خالی است.");
+        const entryUris = entries.map((p, i) => toUri(p, `Server1-${i + 1}`)).filter(Boolean);
+        const exitUris = exits.map((p, i) => toUri(p, `Server2-${i + 1}`)).filter(Boolean);
         if (entryUris.length === 0 && exitUris.length === 0) {
-          return sendMessage(this.env.BOT_TOKEN, chatId, "⚠️ هیچ‌کدام از کانفیگ‌ها قابل تبدیل به لینک URI نبودند.");
+          return sendMessage(this.env.BOT_TOKEN, chatId, "⚠️ هیچ‌کدام از کانفیگ‌ها قابل تبدیل به لینک ساده نبودند.");
         }
         const fullText =
           exitUris.length > 0
-            ? `# === ENTRY (Hop 1) ===\n${entryUris.join("\n")}\n\n# === EXIT (Hop 2) ===\n${exitUris.join("\n")}`
+            ? `# === سرور اول (مسیر اتصال) ===\n${entryUris.join("\n")}\n\n# === سرور دوم (مقصد نهایی) ===\n${exitUris.join("\n")}`
             : entryUris.join("\n");
-        const msgText = `🔗 <b>لینک‌های URI آماده:</b>\n\n<pre>${escapeHtml(fullText)}</pre>`;
+        const msgText = `🔗 <b>لینک‌های ساده (آماده کپی):</b>\n\n<pre>${escapeHtml(fullText)}</pre>`;
         if (msgText.length <= 3900) {
           const res = await sendMessage(this.env.BOT_TOKEN, chatId, msgText, navKb);
           if (res?.ok) return res;
         }
-        return sendDocument(this.env.BOT_TOKEN, chatId, "uris.txt", fullText, "🔗 فایل لینک‌های URI آماده است.", navKb);
+        return sendDocument(this.env.BOT_TOKEN, chatId, "uris.txt", fullText, "🔗 فایل لینک‌های ساده آماده است.", navKb);
       }
     } catch (err) {
       console.error("handleCallback error:", err);
@@ -980,19 +980,21 @@ export class UserStateDO {
 // ============================================================================
 
 async function sendMainMenu(env, chatId, state, notice = "") {
-  const tpl = state.settings.template === "full" ? "کامل (با رول‌ست)" : "سبک (مینیمال)";
-  const mode = state.settings.chainMode === "cartesian" ? "ضرب‌دکارتی" : "گروهی پویا";
+  const tpl = state.settings.template === "full" ? "کامل (تفکیک سایت‌های ایرانی)" : "سبک و ساده";
+  const mode = state.settings.chainMode === "cartesian" ? "همه ترکیب‌ها" : "انتخاب گروهی";
   const prefix = notice ? `${notice}\n\n` : "";
   const text =
-    `${prefix}👋 <b>بات زنجیره‌ساز کانفیگ (ChainSazBot v2)</b>\n\n` +
+    `${prefix}👋 <b>ربات زنجیره‌ساز کانفیگ (ChainSazBot)</b>\n\n` +
+    `این ربات دو کانفیگ را به هم وصل می‌کند:\n` +
+    `<b>گوشی شما ➔ سرور اول ➔ سرور دوم ➔ اینترنت</b>\n\n` +
     `⚙️ تنظیمات فعلی:\n` +
-    `• تمپلیت: <b>${tpl}</b>\n` +
-    `• مدل زنجیره: <b>${mode}</b>\n` +
+    `• چیدمان فایل: <b>${tpl}</b>\n` +
+    `• مدل ترکیب: <b>${mode}</b>\n` +
     `• ضد لوپ: <b>${state.settings.loopRules ? "فعال ✅" : "غیرفعال ❌"}</b>\n\n` +
-    `برای شروع روی دکمه زیر بزنید یا /new را بفرستید:`;
+    `برای شروع روی دکمه زیر بزنید:`;
   return sendMessage(env.BOT_TOKEN, chatId, text, {
     inline_keyboard: [
-      [{ text: "🚀 شروع زنجیره‌سازی جدید", callback_data: "START_NEW" }],
+      [{ text: "🚀 شروع", callback_data: "START_NEW" }],
       [
         { text: "⚙️ تنظیمات", callback_data: "OPEN_SETTINGS" },
         { text: "📖 راهنما", callback_data: "SHOW_HELP" },
@@ -1004,22 +1006,23 @@ async function sendMainMenu(env, chatId, state, notice = "") {
 async function sendEntryPrompt(env, chatId, state, count, header = "") {
   const text =
     `${header ? header + "\n\n" : ""}` +
-    `📥 <b>مرحله ۱ از ۲: ارسال کانفیگ‌های ورودی (Entry / Hop 1)</b>\n` +
-    `📦 صف فعلی ورودی: <b>${count} / ${LIMITS.MAX_ENTRIES}</b>\n\n` +
-    `متن یا فایل (تکی، آلبوم، یا فوروارد رگباری) ارسال کنید.`;
+    `📥 <b>مرحله ۱ از ۲: ارسال «سرور اول» (مسیر اتصال)</b>\n` +
+    `💡 <i>این اولین سروری است که اینترنت شما مستقیم به آن وصل می‌شود (معمولاً کانفیگی که روی اینترنت ایران کار می‌کند).</i>\n\n` +
+    `📦 ثبت‌شده: <b>${count} از ${LIMITS.MAX_ENTRIES}</b>\n` +
+    `متن یا فایل (تکی یا چندتا با هم) بفرستید.`;
   const kb = [];
   if (count > 0) {
-    kb.push([{ text: `➡️ مرحله بعد: ارسال خروجی‌ها (${count} ورودی)`, callback_data: "GO_EXIT" }]);
-    kb.push([{ text: `⏭️ ساخت مستقیم بدون زنجیره (${count} کانفیگ)`, callback_data: "BUILD_MENU" }]);
+    kb.push([{ text: `➡️ سرور دوم (${count})`, callback_data: "GO_EXIT" }]);
+    kb.push([{ text: `⏭️ ساخت بدون زنجیره (${count})`, callback_data: "BUILD_MENU" }]);
     kb.push([
-      { text: "📋 مشاهده صف", callback_data: "SHOW_QUEUE" },
+      { text: "📋 لیست", callback_data: "SHOW_QUEUE" },
       { text: "↩️ حذف آخری", callback_data: "POP_ENTRY" },
-      { text: "🗑 پاک کردن صف", callback_data: "CLEAR_ENTRY" },
+      { text: "🗑 پاک کردن", callback_data: "CLEAR_ENTRY" },
     ]);
   }
   kb.push([
     { text: "⚙️ تنظیمات", callback_data: "OPEN_SETTINGS" },
-    { text: "🏠 منوی اصلی", callback_data: "MENU_MAIN" },
+    { text: "🏠 منو", callback_data: "MENU_MAIN" },
   ]);
   return sendMessage(env.BOT_TOKEN, chatId, text, { inline_keyboard: kb });
 }
@@ -1031,23 +1034,24 @@ async function sendExitPrompt(env, chatId, state, eCount, xCount, header = "") {
       : xCount;
   const text =
     `${header ? header + "\n\n" : ""}` +
-    `📤 <b>مرحله ۲ از ۲ (اختیاری): ارسال کانفیگ‌های خروجی (Exit / Hop 2)</b>\n` +
-    `• ورودی ثبت‌شده: <b>${eCount}</b>\n` +
-    `• صف فعلی خروجی: <b>${xCount} / ${LIMITS.MAX_EXITS}</b>\n\n` +
-    `کانفیگ‌های خروجی را بفرستید یا این مرحله را رد کنید.`;
+    `📤 <b>مرحله ۲ از ۲ (اختیاری): ارسال «سرور دوم» (مقصد نهایی)</b>\n` +
+    `💡 <i>این سروری است که در نهایت شما را به سایت‌ها وصل می‌کند (مثلاً WireGuard، Proton یا سرور تمیز).</i>\n\n` +
+    `• سرور اول ثبت‌شده: <b>${eCount}</b>\n` +
+    `• سرور دوم ثبت‌شده: <b>${xCount} از ${LIMITS.MAX_EXITS}</b>\n\n` +
+    `کانفیگ‌های سرور دوم را بفرستید یا این مرحله را رد کنید.`;
   const kb = [];
   if (xCount > 0) {
-    kb.push([{ text: `✅ ساخت خروجی (${chains} زنجیره آماده)`, callback_data: "BUILD_MENU" }]);
+    kb.push([{ text: `✅ ساخت فایل (${chains})`, callback_data: "BUILD_MENU" }]);
     kb.push([
-      { text: "📋 مشاهده صف", callback_data: "SHOW_QUEUE" },
+      { text: "📋 لیست", callback_data: "SHOW_QUEUE" },
       { text: "↩️ حذف آخری", callback_data: "POP_EXIT" },
-      { text: "🗑 پاک کردن صف", callback_data: "CLEAR_EXIT" },
+      { text: "🗑 پاک کردن", callback_data: "CLEAR_EXIT" },
     ]);
   } else {
-    kb.push([{ text: `⏭️ رد کردن خروجی (ساخت مستقیم با ${eCount} کانفیگ)`, callback_data: "BUILD_MENU" }]);
+    kb.push([{ text: `⏭️ رد کردن (${eCount})`, callback_data: "BUILD_MENU" }]);
   }
   kb.push([
-    { text: "⬅️ برگشت به ورودی‌ها", callback_data: "GO_ENTRY" },
+    { text: "⬅️ سرور اول", callback_data: "GO_ENTRY" },
     { text: "⚙️ تنظیمات", callback_data: "OPEN_SETTINGS" },
   ]);
   return sendMessage(env.BOT_TOKEN, chatId, text, { inline_keyboard: kb });
@@ -1055,26 +1059,26 @@ async function sendExitPrompt(env, chatId, state, eCount, xCount, header = "") {
 
 async function sendBuildMenu(env, chatId, state, eCount, xCount) {
   const hasExits = xCount > 0;
-  const tpl = state.settings.template === "full" ? "کامل (با رول‌ست)" : "سبک (مینیمال)";
+  const tpl = state.settings.template === "full" ? "کامل (تفکیک سایت‌های ایرانی)" : "سبک و ساده";
   const mode = !hasExits
     ? `مستقیم (${eCount} کانفیگ)`
     : state.settings.chainMode === "cartesian"
-    ? `ضرب‌دکارتی (${Math.min(eCount * xCount, LIMITS.MAX_CHAINS)} زنجیره)`
-    : `گروهی پویا`;
+    ? `همه ترکیب‌ها (${Math.min(eCount * xCount, LIMITS.MAX_CHAINS)} زنجیره)`
+    : `انتخاب گروهی`;
   const text =
-    `⚙️ <b>آماده ساخت خروجی نهایی</b>\n\n` +
-    `• ورودی: <b>${eCount}</b> | خروجی: <b>${xCount}</b>\n` +
-    `• تمپلیت میهومو: <b>${tpl}</b> | حالت: <b>${mode}</b>\n\n` +
-    `خروجی دلخواه را انتخاب کنید:`;
+    `⚙️ <b>آماده ساخت فایل نهایی</b>\n\n` +
+    `• سرور اول: <b>${eCount}</b> | سرور دوم: <b>${xCount}</b>\n` +
+    `• چیدمان فایل: <b>${tpl}</b> | مدل: <b>${mode}</b>\n\n` +
+    `برنامه مورد نظرتان را انتخاب کنید:`;
   return sendMessage(env.BOT_TOKEN, chatId, text, {
     inline_keyboard: [
-      [{ text: "📄 Mihomo / FlClash (YAML + ساب)", callback_data: "OUT_MIHOMO" }],
-      [{ text: "🟣 sing-box JSON (Hiddify / Throne / Exclave)", callback_data: "OUT_SINGBOX_JSON" }],
-      [{ text: "🟠 Xray JSON (v2rayN / v2rayNG / PattNG)", callback_data: "OUT_XRAY_JSON" }],
-      ...(hasExits ? [[{ text: "⛓️ لینک زنجیره MahsaNG (mahsa-chain://)", callback_data: "OUT_MAHSA_CHAIN" }]] : []),
-      [{ text: "🔗 لینک‌های URI خام", callback_data: "OUT_URI" }],
+      [{ text: "📄 FlClash / Mihomo", callback_data: "OUT_MIHOMO" }],
+      [{ text: "🟣 Hiddify / Throne / Exclave", callback_data: "OUT_SINGBOX_JSON" }],
+      [{ text: "🟠 v2rayN / v2rayNG / PattNG", callback_data: "OUT_XRAY_JSON" }],
+      ...(hasExits ? [[{ text: "⛓️ MahsaNG", callback_data: "OUT_MAHSA_CHAIN" }]] : []),
+      [{ text: "🔗 لینک ساده (URI)", callback_data: "OUT_URI" }],
       [
-        { text: hasExits ? "⬅️ برگشت به خروجی‌ها" : "➕ افزودن خروجی", callback_data: "GO_EXIT" },
+        { text: hasExits ? "⬅️ سرور دوم" : "➕ سرور دوم", callback_data: "GO_EXIT" },
         { text: "⚙️ تنظیمات", callback_data: "OPEN_SETTINGS" },
       ],
     ],
@@ -1084,18 +1088,18 @@ async function sendBuildMenu(env, chatId, state, eCount, xCount) {
 async function sendSettingsMenu(env, chatId, state, editMsgId = null, counts = { entries: 0, exits: 0 }) {
   const s = state.settings;
   const text =
-    `⚙️ <b>تنظیمات بات</b>\n\n` +
-    `• <b>تمپلیت میهومو:</b> ${s.template === "full" ? "کامل (رول‌ست + تفکیک ایران)" : "سبک (مینیمال)"}\n` +
-    `• <b>مدل زنجیره‌سازی:</b> ${s.chainMode === "cartesian" ? "ضرب‌دکارتی (همه به همه)" : "گروهی پویا (dialer-proxy گروهی)"}\n` +
-    `• <b>رول ضد لوپ خودکار:</b> ${s.loopRules ? "فعال ✅" : "غیرفعال ❌"}`;
+    `⚙️ <b>تنظیمات ربات</b>\n\n` +
+    `• <b>چیدمان فایل:</b> ${s.template === "full" ? "کامل (تفکیک سایت‌های ایرانی)" : "سبک و ساده"}\n` +
+    `• <b>مدل ترکیب سرورها:</b> ${s.chainMode === "cartesian" ? "همه ترکیب‌ها (ترکیب تک‌تک)" : "انتخاب گروهی (سوییچ آزاد)"}\n` +
+    `• <b>ضد لوپ خودکار:</b> ${s.loopRules ? "فعال ✅ (جلوگیری از دور زدن مسیر)" : "غیرفعال ❌"}`;
   const markup = {
     inline_keyboard: [
-      [{ text: `📄 تمپلیت: ${s.template === "full" ? "کامل ✅" : "سبک ⚡"}`, callback_data: "SET_TOGGLE_TPL" }],
-      [{ text: `🔗 مدل زنجیره: ${s.chainMode === "cartesian" ? "ضرب‌دکارتی (E×X)" : "گروهی پویا (Group)"}`, callback_data: "SET_TOGGLE_CHAIN" }],
-      [{ text: `🛡️ رول ضد لوپ: ${s.loopRules ? "فعال ✅" : "غیرفعال ❌"}`, callback_data: "SET_TOGGLE_LOOP" }],
+      [{ text: `📄 چیدمان: ${s.template === "full" ? "کامل" : "سبک"}`, callback_data: "SET_TOGGLE_TPL" }],
+      [{ text: `🔗 ترکیب: ${s.chainMode === "cartesian" ? "همه ترکیب‌ها" : "گروهی"}`, callback_data: "SET_TOGGLE_CHAIN" }],
+      [{ text: `🛡️ ضد لوپ: ${s.loopRules ? "فعال ✅" : "خاموش ❌"}`, callback_data: "SET_TOGGLE_LOOP" }],
       [
-        { text: "🏠 منوی اصلی", callback_data: "MENU_MAIN" },
-        ...(counts.entries > 0 ? [{ text: "✅ بازگشت به ساخت خروجی", callback_data: "BUILD_MENU" }] : []),
+        { text: "🏠 منو", callback_data: "MENU_MAIN" },
+        ...(counts.entries > 0 ? [{ text: "✅ ساخت فایل", callback_data: "BUILD_MENU" }] : []),
       ],
     ],
   };
@@ -1128,8 +1132,8 @@ async function sendHelp(env, chatId) {
     `• v2rayN / v2rayNG / PattNG (Xray JSON)`;
   return sendMessage(env.BOT_TOKEN, chatId, text, {
     inline_keyboard: [
-      [{ text: "🚀 شروع زنجیره‌سازی", callback_data: "START_NEW" }],
-      [{ text: "🏠 منوی اصلی", callback_data: "MENU_MAIN" }],
+      [{ text: "🚀 شروع", callback_data: "START_NEW" }],
+      [{ text: "🏠 منو", callback_data: "MENU_MAIN" }],
     ],
   });
 }
@@ -2589,7 +2593,7 @@ function buildMihomoYaml(entries, exits, settings) {
   const loopRules = [];
   const hasExits = Array.isArray(exits) && exits.length > 0;
   const directTarget = settings.template === "full" ? "بدون فیلترشکن 🛡️" : "DIRECT";
-  const entryGroupName = "ورودی زنجیره (Hop 1) 🚪";
+  const entryGroupName = "سرور اول زنجیره 🚪";
 
   entries.forEach((entry, i) => {
     const eName = `${getProxyTypeEmoji(entry)} ${i + 1} ${sanitizeName(entry.name)}`;
