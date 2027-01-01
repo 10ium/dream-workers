@@ -29,6 +29,7 @@
 | **آینه لینک و دانلود کلش‌فا (ClashFa Mirror Pro)** | باز کردن بدون فیلتر و دانلود پرسرعت گیت‌هاب، گیت‌لب، هاگینگ‌فیس و کانفیگ کلش با کش ابری | `v2.1.0` | یکپارچه‌سازی لینک آینه، رفع لودینگ گیت‌لب/هاگینگ‌فیس و بهینه‌سازی موبایل | [`workers/clashfa-mirror-pro/`](workers/clashfa-mirror-pro/) |
 | **ربات زنجیره‌ساز کانفیگ (ChainSazBot)** | زنجیره‌سازی کانفیگ‌های فیلترشکن با ۱۸ پروتکل و خروجی آماده برای FlClash، MahsaNG، Hiddify، Throne، Exclave، v2rayNG و PattNG (بدون نیاز به KV) | `v2.0.0` | مهاجرت به SQLite Durable Objects، تست ۱۶/۱۶ فرمت WarpScout و Masque-Generator و افزودن خروجی PattNG/Xray/sing-box | [`workers/chainsaz-bot/`](workers/chainsaz-bot/) |
 | **ربات و پنل استقرار کلادفلر (Cloudflare Deployer Bot)** | ساخت و مدیریت ۱-کلیک ۲۵ ورکر، ربات و پنل آماده روی کلادفلر با دیتابیس‌های KV/D1 خودکار و پنل وب فارسی | `v2.5.0` | دکمه‌های کپی فوری، پیشرفت زنده تک‌پیام، Bulk D1، رفع باگ حذف وب/Rollback و رمز عبور اختیاری پنل وب | [`workers/clashfa-cf-deployer-bot/`](workers/clashfa-cf-deployer-bot/) |
+| **دستیار هوشمند پروکسی و کانفیگ تلگرام (TG-Proxy Assistant)** | جمع‌آوری، حذف هوشمند تکراری‌ها و ارسال خودکار پروکسی تلگرام و کانفیگ‌های ۲۱ پروتکل با ربات اینلاین و پنل وب فارسی | `v7.0.0` | حذف هوشمند تکراری‌ها (Semantic Dedup)، پشتیبانی Base64، کش Edge، وب‌هوک امن، حالت اینلاین، آمار زنده و تستر سورس‌ها | [`workers/tg-proxy-assistant/`](workers/tg-proxy-assistant/) |
 
 ---
 
