@@ -170,8 +170,8 @@ window.WORKERS_DATA = [
   {
     id: "great-mihomo-converter",
     name: "هاب تبدیل و ترکیب اشتراک (Great Mihomo Converter)",
-    version: "v4.0.0",
-    updatedAt: "۱۴۰۵/۰۹/۱۳",
+    version: "v4.1.0",
+    updatedAt: "۱۴۰۵/۱۰/۱۱",
     category: "ابزار شبکه",
     summary: "یک مبدل و ترکیب‌کننده کامل لینک‌های اشتراک VPN روی کلادفلر با پنل وب فارسی که چندین لینک اشتراک مختلف را لحظه‌ای می‌گیرد، پروکسی‌های تکراری و خراب را حذف می‌کند و خروجی استاندارد برای کلش، سینگ‌باکس و اکس‌ری می‌سازد.",
     features: [
@@ -182,10 +182,9 @@ window.WORKERS_DATA = [
       "خروجی‌های آماده Clash/Mihomo، Sing-box 1.15+، Xray متنی، Base64 و آمار JSON"
     ],
     latestChanges: [
-      "افزودن عبور هوشمند چندمرحله‌ای از خطای 403 و آی‌پی‌های مستقیم با cloudflare:sockets",
-      "پشتیبانی کامل از XHTTP (x-padding-bytes، mode)، ALPN، و X25519MLKEM768 در Reality",
-      "تنظیم خودکار profile-title مطابق اسلاگ و حذف هدر حجم فیک ۱۰۰ گیگابایت در کلش",
-      "سازگاری با Sing-box 1.15+ و افزودن فیلتر کامل‌تر برای تست اتصال ویندوز در Mihomo"
+      "همگام‌سازی با آپدیت‌های ۲۰۲۷-۰۱-۰۱ هسته‌های Mihomo v1.19.36، Xray v26.12.31 و Concord",
+      "پشتیبانی کامل از Naive outbound، Sudoku v2 (tsudoku)، Tailscale advertise-tags و XHTTP max-receive-buffer-per-stream",
+      "پشتیبانی از پسوند UUID برای vlessRoute (:abcd)، تبدیل خودکار finalmask sudoku به tsudoku و سازگاری کامل Reality با Concord"
     ],
     filePath: "../workers/great-mihomo-converter/",
     deploySteps: [
