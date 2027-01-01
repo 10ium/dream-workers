@@ -199,21 +199,21 @@ window.WORKERS_DATA = [
   {
     id: "config-decryptor-bot",
     name: "ربات و پنل رمزگشای کانفیگ وی‌پی‌ان (Config Decryptor)",
-    version: "v2.0.0",
-    updatedAt: "۱۴۰۵/۰۹/۱۴",
+    version: "v2.1.0",
+    updatedAt: "۱۴۰۵/۱۰/۱۱",
     category: "ربات تلگرام",
     summary: "یک ربات کامل تلگرام و پنل وب فارسی که فایل‌های قفل‌شده برنامه‌های وی‌پی‌ان (مثل NapsternetV، HTTP Injector، Dark Tunnel، HTTP Custom و OpenVPN) و لینک‌های اشتراک را بازگشایی کرده و به کانفیگ استاندارد Xray، Sing-box و Mihomo تبدیل می‌کند.",
     features: [
-      "پشتیبانی از بیش از ۲۰ فرمت فایل قفل‌شده و آرشیو ZIP و تمام ۲۶ پروتکل مدرن (VLESS، XHTTP، Reality، Hysteria2، MASQUE، Snell v6 و...)",
+      "پشتیبانی از بیش از ۲۰ فرمت فایل قفل‌شده و آرشیو ZIP و تمام ۲۶ پروتکل مدرن (VLESS، XHTTP، Reality، Hysteria2، MASQUE، Snell v6، Sudoku v2 و...)",
       "ساخت لینک ساب‌اسکریپشن آنلاین ۳ هسته‌ای (/sub) با تشخیص خودکار برنامه کاربر و نام سفارشی پروفایل",
       "دکمه‌های کپی تک‌لمسی برای هر ۴ مدل لینک، باز کردن داشبورد ساب به شکل مینی‌اپ داخل تلگرام و حالت اینلاین (@bot)",
       "پردازش دسته‌ای و چتر نجات کلودفلر برای ارسال هم‌زمان ده‌ها فایل بدون محدودیت به همراه پنل مدیریت (/admin)",
       "دریافت هوشمند ساب‌های ریموت با اولویت v2rayNG و دور زدن خودکار خطای 403 و آی‌پی مستقیم"
     ],
     latestChanges: [
-      "افزودن دکمه‌های کپی تک‌لمسی، مینی‌اپ وب، حالت اینلاین، واکنش ایموجی و باکس بازشوی آمار",
-      "افزودن قفل امنیتی وب‌هوک (secret_token)، جلوگیری از تکرار پردازش و هماهنگی کامل با تنظیمات ادمین",
-      "رفع باگ‌های XHTTP و Reality، سازگاری با Sing-box 1.15+، فالبک سوکت و مدیریت محدودیت سرعت 429"
+      "هماهنگی با آپدیت‌های ۲۰۲۷/۰۱/۰۱ میهومو (v1.19.35-36): پشتیبانی از Sudoku v2 (tsudoku)، فیلدهای کامل Naive، Tailscale advertise-tags و XHTTP max-receive-buffer-per-stream",
+      "هماهنگی با آپدیت‌های Xray-core (v26.12.22-31): جایگزینی finalmask sudoku با tsudoku، حفظ پسوند vlessRoute (:abcd)، الفبای XDNS و بک‌اند db در XDRIVE",
+      "سازگاری با هسته جدید FlClash (Concord v0.1.1+3): تضمین درج client-fingerprint برای نودهای Reality"
     ],
     filePath: "../workers/config-decryptor-bot/",
     deploySteps: [
