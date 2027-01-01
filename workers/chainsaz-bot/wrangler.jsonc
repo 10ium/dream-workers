@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "chainsaz-bot",
+  "main": "worker.js",
+  "compatibility_date": "2026-01-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "USER_STATE_DO", "class_name": "UserStateDO" },
+      { "name": "SUBS_DO", "class_name": "SubsDO" }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["UserStateDO", "SubsDO"]
+    }
+  ]
+}

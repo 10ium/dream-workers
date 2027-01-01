@@ -280,6 +280,33 @@ window.WORKERS_DATA = [
     ]
   },
   {
+    id: "chainsaz-bot",
+    name: "ربات زنجیره‌ساز کانفیگ (ChainSazBot)",
+    version: "v2.0.0",
+    updatedAt: "۱۴۰۵/۱۰/۱۱",
+    category: "ربات تلگرام",
+    summary: "یک ربات تلگرام کاملاً رایگان (بدون نیاز به KV، کارت بانکی یا دامنه شخصی) که کانفیگ‌ها و فایل‌های مختلف فیلترشکن را دریافت می‌کند، آن‌ها را به هم زنجیر می‌کند و خروجی آماده برای Mihomo/FlClash، MahsaNG، Hiddify، Throne، Exclave، v2rayN/v2rayNG و PattNG می‌سازد.",
+    features: [
+      "کاملاً رایگان روی کلودفلر با استفاده از Durable Objects SQLite (بدون نیاز به KV و بدون محدودیت نوشتن روزانه)",
+      "پشتیبانی از ۱۸ پروتکل: HTTP، SOCKS5، SS، SSR، VMess، VLESS، Trojan، AnyTLS، Hysteria2، ShadowQUIC، WireGuard/AmneziaWG، SSH، MASQUE، OpenVPN و EasyTier/Tailscale/TrustTunnel/ZeroTier",
+      "پشتیبانی کامل از تمام خروجی‌های WarpScout-Android (شامل .conf دوگانه، usque، mihomo.yaml، mihomo-json، xray و sing-box) و Masque-Generator (Hiddify، Throne، Shadowrocket و MahsaNG)",
+      "ساخت خروجی زنجیره‌شده برای FlClash/Mihomo (فایل YAML + لینک ساب ۲۴ ساعته)، MahsaNG (لینک mahsa-chain://)، Hiddify/Throne/Exclave (sing-box JSON) و v2rayN/v2rayNG/PattNG (Xray JSON)",
+      "صف هوشمند ضدتکرار و ضدتداخل با تجمیع خودکار ارسال‌های گروهی/آلبوم، حذف تکی هر کانفیگ در /list و رول‌های خودکار ضد لوپ"
+    ],
+    latestChanges: [
+      "مهاجرت کامل از KV به SQLite Durable Objects (کاملاً رایگان، بدون Race Condition و بدون مشکل کش قدیمی لینک ساب)",
+      "پشتیبانی کامل از تمام خروجی‌های آخرین نسخه WarpScout-Android و Masque-Generator (تاییدشده با ۱۶/۱۶ تست خودکار)",
+      "افزودن خروجی زنجیره PattNG / Xray JSON (با masqueSettings.warp و dialerProxy)، sing-box JSON (detour) و تکمیل لینک‌های MahsaNG"
+    ],
+    filePath: "../workers/chainsaz-bot/",
+    deploySteps: [
+      "در تلگرام با @BotFather یک ربات جدید بسازید و توکن آن (BOT_TOKEN) را ذخیره کنید.",
+      "در سیستم یا داشبورد کلودفلر، فایل‌های worker.js و wrangler.jsonc داخل این پوشه را روی Workers رایگان دیپلوی کنید (نیازی به KV، کارت بانکی یا دامنه شخصی نیست).",
+      "در بخش Variables and Secrets ورکر، سه متغیر BOT_TOKEN، SETUP_SECRET و WEBHOOK_SECRET را وارد کنید.",
+      "آدرس https://<your-worker>/setup?key=<SETUP_SECRET> را یک بار در مرورگر باز کنید تا وب‌هوک امن و منوی دستورات ربات خودکار فعال شوند."
+    ]
+  },
+  {
     id: "sample-worker",
     name: "ورکر نمونه (آماده جایگزینی)",
     version: "v1.0.0",
