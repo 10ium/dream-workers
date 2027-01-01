@@ -3005,7 +3005,12 @@ async function buildRemoveMenuPayload(db, scope) {
 function buildModelsAdminList(settings) {
   const text =
     "🤖 <b>مدیریت دسترسی تک‌تک مدل‌ها</b>\n\n" +
-    "مدل‌ها بر اساس سرویس دسته‌بندی شده‌اند. روی هر مدل بزن تا سطح دسترسی‌اش (🌍 همه / ✅ مجازها / 🚫 همه جز مسدود / 👑 فقط خودم) را تنظیم کنی:";
+    "ترتیب دکمه‌ها دقیقاً بر اساس محل اجراست:\n" +
+    "• <b>آفلاین (روی گوشی):</b> TinyASR\n" +
+    "• <b>کلادفلر (رایگان ابری):</b> Gemma، GPT-OSS، Qwen، M2M، Whisper\n" +
+    "• <b>گوگل جمنای (API):</b> Flash، Latest، 3.6، 3.1، 3.8، Transcribe، Gemini 4\n" +
+    "• <b>اوپن‌روتر (API):</b> Particle، Ernie، Nemotron، OR Gemma\n\n" +
+    "روی هر مدل بزن تا دسترسی‌اش (🌍 همه / ✅ مجازها / 🚫 همه جز مسدود / 👑 فقط خودم) را تنظیم کنی:";
 
   const iconFor = (k) => {
     const pol = settings[`model_policy_${k}`] || MODELS[k].defaultPolicy;
@@ -3024,13 +3029,13 @@ function buildModelsAdminList(settings) {
   };
 
   const rows = [];
-  // 1) Offline & Audio-only
-  pushPairs(rows, ["tinyasr", "whisper", "transcribe35"]);
-  // 2) Cloudflare Workers AI (Free)
-  pushPairs(rows, ["gemma", "gpt20", "qwen", "gpt120", "m2m"]);
-  // 3) Google Gemini
-  pushPairs(rows, ["flash", "latest", "g36", "lite31", "g38", "hydrogen", "helium", "carbon", "neon"]);
-  // 4) OpenRouter
+  // 1) Offline / On-device (no API)
+  pushPairs(rows, ["tinyasr"]);
+  // 2) Cloudflare Workers AI (free cloud)
+  pushPairs(rows, ["gemma", "gpt20", "qwen", "gpt120", "m2m", "whisper"]);
+  // 3) Google Gemini (API)
+  pushPairs(rows, ["flash", "latest", "g36", "lite31", "g38", "transcribe35", "hydrogen", "helium", "carbon", "neon"]);
+  // 4) OpenRouter (API)
   pushPairs(rows, ["particle", "ernie", "nemotron", "or-gemma"]);
 
   rows.push([
