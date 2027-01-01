@@ -197,3 +197,15 @@ export async function deletePrivateTopic(token, chatId, threadId) {
     message_thread_id: threadId,
   });
 }
+
+export function isTopicDeletedError(res) {
+  if (!res || res.ok) return false;
+  const desc = String(res.description || "").toUpperCase();
+  return (
+    desc.includes("THREAD NOT FOUND") ||
+    desc.includes("TOPIC_DELETED") ||
+    desc.includes("TOPIC_ID_INVALID") ||
+    desc.includes("TOPIC_NOT_FOUND") ||
+    desc.includes("FORUM_TOPIC_NOT_FOUND")
+  );
+}

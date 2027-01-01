@@ -206,6 +206,14 @@ function showError(msg) {
   retryBtn.style.display = "block";
 }
 
+window.addEventListener("error", (ev) => {
+  showError("❌ خطای اجرایی: " + (ev.message || "نامشخص"));
+});
+window.addEventListener("unhandledrejection", (ev) => {
+  const r = ev.reason;
+  showError("❌ خطا: " + (r && r.message ? r.message : String(r || "نامشخص")));
+});
+
 async function gunzip(buf) {
   const b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
   if (b[0] !== 0x1f || b[1] !== 0x8b) return buf;
@@ -387,10 +395,10 @@ async function main() {
     for (let i = 0; i < words.length; i++) {
       const w = words[i];
       if (typeof w === "string") {
-        transcript += (i && transcript && !transcript.endsWith("\n") ? " " : "") + w;
+        transcript += (i && transcript && !transcript.endsWith("\\n") ? " " : "") + w;
       } else if (w && typeof w.text === "string") {
-        if (w.text === "\n" || w.text === "\n\n") transcript += w.text;
-        else transcript += (i && !w.join && transcript && !transcript.endsWith("\n") ? " " : "") + w.text;
+        if (w.text === "\\n" || w.text === "\\n\\n") transcript += w.text;
+        else transcript += (i && !w.join && transcript && !transcript.endsWith("\\n") ? " " : "") + w.text;
       }
     }
     transcript = transcript.trim();

@@ -2457,6 +2457,18 @@ async function deletePrivateTopic(token, chatId, threadId) {
   });
 }
 
+function isTopicDeletedError(res) {
+  if (!res || res.ok) return false;
+  const desc = String(res.description || "").toUpperCase();
+  return (
+    desc.includes("THREAD NOT FOUND") ||
+    desc.includes("TOPIC_DELETED") ||
+    desc.includes("TOPIC_ID_INVALID") ||
+    desc.includes("TOPIC_NOT_FOUND") ||
+    desc.includes("FORUM_TOPIC_NOT_FOUND")
+  );
+}
+
 // === src/handlers/shared.js ===
 /**
  * Shared UI helpers, navigation keyboards, topic extraction, and dual error reporting.
@@ -4506,9 +4518,47 @@ async function buildChatsMenuPayload(db, userRecord, botUsername = BOT_USERNAME)
     }
   }
 
+  const hasAnyTopic = sessions.some((s) => s.thread_id && Number(s.thread_id) > 0);
+  if (hasAnyTopic) {
+    rows.push([{ text: "🧹 حذف تاپیک‌های پاک‌شده", callback_data: "ch:sync" }]);
+  }
   rows.push([{ text: "🏠 خانه", callback_data: "nav:home" }]);
 
   return { text, reply_markup: { inline_keyboard: rows } };
+}
+
+function formatTopicTitle(session) {
+  const icon = session.session_type === "translate" ? "🌐" : session.session_type === "transcribe" ? "🎙" : "🤖";
+  return `${icon} ${session.title}`;
+}
+
+async function pruneDeletedTopics(db, token, chatId, userRecord, targetSession = null) {
+  const sessions = targetSession
+    ? [targetSession]
+    : await listChatSessions(db, userRecord.user_id, 20);
+  const toCheck = sessions.filter((s) => s && s.thread_id && Number(s.thread_id) > 0);
+  if (!toCheck.length) return 0;
+
+  const results = await Promise.all(
+    toCheck.map(async (s) => {
+      try {
+        const res = await editPrivateTopic(token, chatId, s.thread_id, formatTopicTitle(s));
+        return { session: s, deleted: isTopicDeletedError(res) };
+      } catch {
+        return { session: s, deleted: false };
+      }
+    })
+  );
+
+  const removed = results.filter((r) => r.deleted).map((r) => r.session);
+  for (const s of removed) {
+    await deleteChatSession(db, s.id, userRecord.user_id);
+    if (userRecord.active_chat_id === s.id) {
+      userRecord.active_chat_id = null;
+      await updateUserFields(db, userRecord.user_id, { active_chat_id: null });
+    }
+  }
+  return removed.length;
 }
 
 function buildSingleChatPayload(userRecord, session, botUsername = BOT_USERNAME, chatAllowed = true, audioAllowed = true) {
@@ -4866,8 +4916,24 @@ async function handleChatCallbacks(db, env, settings, userRecord, cb, parts, spa
   if (action === "menu") {
     await updateUserFields(db, userRecord.user_id, { pending_action: null });
     const payload = await buildChatsMenuPayload(db, userRecord, botUsername);
-    await deliverPanelReply(token, cb, payload.text, payload.reply_markup, spawnNew);
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      deliverPanelReply(token, cb, payload.text, payload.reply_markup, spawnNew),
+      answerCallback(token, cb.id),
+    ]);
+    return;
+  }
+
+  if (action === "sync") {
+    const removedCount = await pruneDeletedTopics(db, token, chatId, userRecord);
+    const payload = await buildChatsMenuPayload(db, userRecord, botUsername);
+    const toast =
+      removedCount > 0
+        ? `🧹 ${removedCount} تاپیک حذف‌شده از لیست پاک شد!`
+        : "✅ همه تاپیک‌ها سالم هستند.";
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, payload.text, { replyMarkup: payload.reply_markup }),
+      answerCallback(token, cb.id, toast),
+    ]);
     return;
   }
 
@@ -4879,11 +4945,24 @@ async function handleChatCallbacks(db, env, settings, userRecord, cb, parts, spa
       await answerCallback(token, cb.id, "این چت دیگر وجود ندارد.", true);
       return;
     }
+    if (sess.thread_id && Number(sess.thread_id) > 0) {
+      const removed = await pruneDeletedTopics(db, token, chatId, userRecord, sess);
+      if (removed > 0) {
+        const refreshed = await buildChatsMenuPayload(db, userRecord, botUsername);
+        await Promise.all([
+          editHtmlMessage(token, chatId, msgId, refreshed.text, { replyMarkup: refreshed.reply_markup }),
+          answerCallback(token, cb.id, "🧹 این تاپیک دستی حذف شده بود؛ از لیست پاک شد!"),
+        ]);
+        return;
+      }
+    }
     const chatPerm = await checkChatFeatureAccess(db, env, settings, userRecord.user_id);
     const audioPerm = await checkAudioFeatureAccess(db, env, settings, userRecord.user_id);
     const payload = buildSingleChatPayload(userRecord, sess, botUsername, chatPerm.allowed, audioPerm.allowed);
-    await deliverPanelReply(token, cb, payload.text, payload.reply_markup, spawnNew);
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      deliverPanelReply(token, cb, payload.text, payload.reply_markup, spawnNew),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -6546,6 +6625,14 @@ function showError(msg) {
   retryBtn.style.display = "block";
 }
 
+window.addEventListener("error", (ev) => {
+  showError("❌ خطای اجرایی: " + (ev.message || "نامشخص"));
+});
+window.addEventListener("unhandledrejection", (ev) => {
+  const r = ev.reason;
+  showError("❌ خطا: " + (r && r.message ? r.message : String(r || "نامشخص")));
+});
+
 async function gunzip(buf) {
   const b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
   if (b[0] !== 0x1f || b[1] !== 0x8b) return buf;
@@ -6727,10 +6814,10 @@ async function main() {
     for (let i = 0; i < words.length; i++) {
       const w = words[i];
       if (typeof w === "string") {
-        transcript += (i && transcript && !transcript.endsWith("\n") ? " " : "") + w;
+        transcript += (i && transcript && !transcript.endsWith("\\n") ? " " : "") + w;
       } else if (w && typeof w.text === "string") {
-        if (w.text === "\n" || w.text === "\n\n") transcript += w.text;
-        else transcript += (i && !w.join && transcript && !transcript.endsWith("\n") ? " " : "") + w.text;
+        if (w.text === "\\n" || w.text === "\\n\\n") transcript += w.text;
+        else transcript += (i && !w.join && transcript && !transcript.endsWith("\\n") ? " " : "") + w.text;
       }
     }
     transcript = transcript.trim();
