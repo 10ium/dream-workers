@@ -151,7 +151,20 @@ export async function getSetting(db, key) {
   return null;
 }
 
+let _settingsCache = null;
+let _settingsCacheAt = 0;
+const SETTINGS_CACHE_TTL_MS = 15_000;
+
+export function invalidateSettingsCache() {
+  _settingsCache = null;
+  _settingsCacheAt = 0;
+}
+
 export async function getAllSettings(db) {
+  const now = Date.now();
+  if (_settingsCache && now - _settingsCacheAt < SETTINGS_CACHE_TTL_MS) {
+    return _settingsCache;
+  }
   const { results } = await db.prepare("SELECT key, value FROM bot_settings").all();
   const map = { ...DEFAULT_GLOBAL_SETTINGS };
   for (const [k, m] of Object.entries(MODELS)) {
@@ -160,6 +173,8 @@ export async function getAllSettings(db) {
   for (const row of results || []) {
     map[row.key] = row.value;
   }
+  _settingsCache = map;
+  _settingsCacheAt = now;
   return map;
 }
 
@@ -172,6 +187,7 @@ export async function setSetting(db, key, value) {
     )
     .bind(key, String(value), now)
     .run();
+  invalidateSettingsCache();
 }
 
 export async function isInAccessList(db, scope, targetId, listType) {

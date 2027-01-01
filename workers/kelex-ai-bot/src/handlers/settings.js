@@ -194,8 +194,10 @@ export async function handleSettingsCallbacks(db, env, settings, userRecord, cb,
 
   if (sub === "menu") {
     const p = await buildSettingsMainPayload(db, env, settings, userRecord);
-    await deliverPanelReply(token, cb, p.text, p.reply_markup, spawnNew);
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      deliverPanelReply(token, cb, p.text, p.reply_markup, spawnNew),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -220,8 +222,10 @@ export async function handleSettingsCallbacks(db, env, settings, userRecord, cb,
     const dir = parts[2] === "in" ? "in" : "out";
     const cur = dir === "in" ? userRecord.input_lang : userRecord.output_lang;
     const p = buildLangMenuPayload(dir, cur);
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -272,8 +276,10 @@ export async function handleSettingsCallbacks(db, env, settings, userRecord, cb,
   if (sub === "modelmenu") {
     const target = parts[2] === "au" ? "au" : parts[2] === "ch" ? "ch" : "tr";
     const p = await buildModelPickerPayload(db, env, settings, userRecord, target);
-    await deliverPanelReply(token, cb, p.text, p.reply_markup, spawnNew);
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      deliverPanelReply(token, cb, p.text, p.reply_markup, spawnNew),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -305,8 +311,10 @@ export async function handleSettingsCallbacks(db, env, settings, userRecord, cb,
     await updateUserFields(db, userRecord.user_id, field);
     Object.assign(userRecord, field);
     const p = await buildSettingsMainPayload(db, env, settings, userRecord);
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id, `مدل ${MODELS[modelKey].shortLabel} انتخاب شد!`);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id, `مدل ${MODELS[modelKey].shortLabel} انتخاب شد!`),
+    ]);
     return;
   }
 

@@ -791,7 +791,20 @@ async function getSetting(db, key) {
   return null;
 }
 
+let _settingsCache = null;
+let _settingsCacheAt = 0;
+const SETTINGS_CACHE_TTL_MS = 15_000;
+
+function invalidateSettingsCache() {
+  _settingsCache = null;
+  _settingsCacheAt = 0;
+}
+
 async function getAllSettings(db) {
+  const now = Date.now();
+  if (_settingsCache && now - _settingsCacheAt < SETTINGS_CACHE_TTL_MS) {
+    return _settingsCache;
+  }
   const { results } = await db.prepare("SELECT key, value FROM bot_settings").all();
   const map = { ...DEFAULT_GLOBAL_SETTINGS };
   for (const [k, m] of Object.entries(MODELS)) {
@@ -800,6 +813,8 @@ async function getAllSettings(db) {
   for (const row of results || []) {
     map[row.key] = row.value;
   }
+  _settingsCache = map;
+  _settingsCacheAt = now;
   return map;
 }
 
@@ -812,6 +827,7 @@ async function setSetting(db, key, value) {
     )
     .bind(key, String(value), now)
     .run();
+  invalidateSettingsCache();
 }
 
 async function isInAccessList(db, scope, targetId, listType) {
@@ -1421,16 +1437,20 @@ async function resolveModelCredentials(db, env, settings, userRecord, modelKey, 
  * List all models currently accessible by this user for translate or chat.
  */
 async function getPermittedModelsForUser(db, env, settings, userRecord, mode = "translate") {
-  const permitted = [];
-  for (const key of MODEL_KEYS) {
+  const candidates = MODEL_KEYS.filter((key) => {
     const m = MODELS[key];
-    if (mode === "chat" && !m.supportsChat) continue;
-    if (mode === "translate" && !m.supportsTranslate) continue;
-    if (mode === "audio" && !m.supportsAudio) continue;
-    const res = await resolveModelCredentials(db, env, settings, userRecord, key, mode);
-    if (res.allowed) permitted.push(key);
-  }
-  return permitted;
+    if (mode === "chat" && !m.supportsChat) return false;
+    if (mode === "translate" && !m.supportsTranslate) return false;
+    if (mode === "audio" && !m.supportsAudio) return false;
+    return true;
+  });
+  const results = await Promise.all(
+    candidates.map(async (key) => ({
+      key,
+      ok: (await resolveModelCredentials(db, env, settings, userRecord, key, mode)).allowed,
+    }))
+  );
+  return results.filter((r) => r.ok).map((r) => r.key);
 }
 
 // === src/ai.js ===
@@ -3059,15 +3079,19 @@ async function handleAdminCallbacks(db, env, userRecord, cb, parts, spawnNew = f
 
   if (action === "home") {
     const p = await buildAdminHomePayload(db, settings);
-    await deliverPanelReply(token, cb, p.text, p.reply_markup, spawnNew);
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      deliverPanelReply(token, cb, p.text, p.reply_markup, spawnNew),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
   if (action === "users") {
     const p = await buildScopePanel(db, "user", "👥 کنترل دسترسی کاربران", "user_mode", settings.user_mode);
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -3081,15 +3105,19 @@ async function handleAdminCallbacks(db, env, userRecord, cb, parts, spawnNew = f
       true,
       settings
     );
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
   if (action === "chat") {
     const p = await buildScopePanel(db, "chat", "💬 کنترل دسترسی چت‌بات", "chat_access_mode", settings.chat_access_mode);
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -3103,8 +3131,10 @@ async function handleAdminCallbacks(db, env, userRecord, cb, parts, spawnNew = f
       false,
       settings
     );
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -3137,8 +3167,10 @@ async function handleAdminCallbacks(db, env, userRecord, cb, parts, spawnNew = f
 
   if (action === "models") {
     const p = buildModelsAdminList(settings);
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -3154,8 +3186,10 @@ async function handleAdminCallbacks(db, env, userRecord, cb, parts, spawnNew = f
       modeKey,
       settings[modeKey] || m.defaultPolicy
     );
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -5461,8 +5495,10 @@ async function handleSettingsCallbacks(db, env, settings, userRecord, cb, parts,
 
   if (sub === "menu") {
     const p = await buildSettingsMainPayload(db, env, settings, userRecord);
-    await deliverPanelReply(token, cb, p.text, p.reply_markup, spawnNew);
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      deliverPanelReply(token, cb, p.text, p.reply_markup, spawnNew),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -5487,8 +5523,10 @@ async function handleSettingsCallbacks(db, env, settings, userRecord, cb, parts,
     const dir = parts[2] === "in" ? "in" : "out";
     const cur = dir === "in" ? userRecord.input_lang : userRecord.output_lang;
     const p = buildLangMenuPayload(dir, cur);
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -5539,8 +5577,10 @@ async function handleSettingsCallbacks(db, env, settings, userRecord, cb, parts,
   if (sub === "modelmenu") {
     const target = parts[2] === "au" ? "au" : parts[2] === "ch" ? "ch" : "tr";
     const p = await buildModelPickerPayload(db, env, settings, userRecord, target);
-    await deliverPanelReply(token, cb, p.text, p.reply_markup, spawnNew);
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      deliverPanelReply(token, cb, p.text, p.reply_markup, spawnNew),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -5572,8 +5612,10 @@ async function handleSettingsCallbacks(db, env, settings, userRecord, cb, parts,
     await updateUserFields(db, userRecord.user_id, field);
     Object.assign(userRecord, field);
     const p = await buildSettingsMainPayload(db, env, settings, userRecord);
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id, `مدل ${MODELS[modelKey].shortLabel} انتخاب شد!`);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id, `مدل ${MODELS[modelKey].shortLabel} انتخاب شد!`),
+    ]);
     return;
   }
 

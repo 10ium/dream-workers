@@ -239,15 +239,19 @@ export async function handleAdminCallbacks(db, env, userRecord, cb, parts, spawn
 
   if (action === "home") {
     const p = await buildAdminHomePayload(db, settings);
-    await deliverPanelReply(token, cb, p.text, p.reply_markup, spawnNew);
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      deliverPanelReply(token, cb, p.text, p.reply_markup, spawnNew),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
   if (action === "users") {
     const p = await buildScopePanel(db, "user", "👥 کنترل دسترسی کاربران", "user_mode", settings.user_mode);
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -261,15 +265,19 @@ export async function handleAdminCallbacks(db, env, userRecord, cb, parts, spawn
       true,
       settings
     );
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
   if (action === "chat") {
     const p = await buildScopePanel(db, "chat", "💬 کنترل دسترسی چت‌بات", "chat_access_mode", settings.chat_access_mode);
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -283,8 +291,10 @@ export async function handleAdminCallbacks(db, env, userRecord, cb, parts, spawn
       false,
       settings
     );
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -317,8 +327,10 @@ export async function handleAdminCallbacks(db, env, userRecord, cb, parts, spawn
 
   if (action === "models") {
     const p = buildModelsAdminList(settings);
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 
@@ -334,8 +346,10 @@ export async function handleAdminCallbacks(db, env, userRecord, cb, parts, spawn
       modeKey,
       settings[modeKey] || m.defaultPolicy
     );
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
-    await answerCallback(token, cb.id);
+    await Promise.all([
+      editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup }),
+      answerCallback(token, cb.id),
+    ]);
     return;
   }
 

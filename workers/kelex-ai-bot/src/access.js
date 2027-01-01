@@ -200,14 +200,18 @@ export async function resolveModelCredentials(db, env, settings, userRecord, mod
  * List all models currently accessible by this user for translate or chat.
  */
 export async function getPermittedModelsForUser(db, env, settings, userRecord, mode = "translate") {
-  const permitted = [];
-  for (const key of MODEL_KEYS) {
+  const candidates = MODEL_KEYS.filter((key) => {
     const m = MODELS[key];
-    if (mode === "chat" && !m.supportsChat) continue;
-    if (mode === "translate" && !m.supportsTranslate) continue;
-    if (mode === "audio" && !m.supportsAudio) continue;
-    const res = await resolveModelCredentials(db, env, settings, userRecord, key, mode);
-    if (res.allowed) permitted.push(key);
-  }
-  return permitted;
+    if (mode === "chat" && !m.supportsChat) return false;
+    if (mode === "translate" && !m.supportsTranslate) return false;
+    if (mode === "audio" && !m.supportsAudio) return false;
+    return true;
+  });
+  const results = await Promise.all(
+    candidates.map(async (key) => ({
+      key,
+      ok: (await resolveModelCredentials(db, env, settings, userRecord, key, mode)).allowed,
+    }))
+  );
+  return results.filter((r) => r.ok).map((r) => r.key);
 }
