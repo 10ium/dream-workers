@@ -4,6 +4,7 @@ import { BOT_NAME, BOT_USERNAME, MODELS, resolveModelAlias } from "./config.js";
 import { decryptSecret, encryptSecret, redactSecrets, timingSafeEqualStr } from "./crypto.js";
 import {
   addAccessEntry,
+  ensureDatabaseSchema,
   getAllSettings,
   getOrCreateGroup,
   getOrCreateUser,
@@ -36,7 +37,7 @@ import {
   isGroupChat,
   notifyOwnerAboutNewGroup,
 } from "./handlers/shared.js";
-import { editPrivateTopic, isGroupAdmin, sendHtmlMessage } from "./telegram.js";
+import { callTelegram, editPrivateTopic, isGroupAdmin, sendHtmlMessage } from "./telegram.js";
 import { gatherSmartToolContext } from "./tools.js";
 
 /**
@@ -597,6 +598,96 @@ export default {
         ai: Boolean(env.AI),
         ownerConfigured: Boolean(env.OWNER_ID),
       });
+    }
+
+    if ((request.method === "GET" || request.method === "POST") && url.pathname === "/setup") {
+      if (env.WEBHOOK_SECRET) {
+        const providedSecret =
+          url.searchParams.get("secret") ||
+          request.headers.get("X-Telegram-Bot-Api-Secret-Token") ||
+          "";
+        if (!timingSafeEqualStr(providedSecret, env.WEBHOOK_SECRET)) {
+          return Response.json(
+            { ok: false, error: "Unauthorized: invalid or missing secret." },
+            { status: 403 }
+          );
+        }
+      }
+
+      const result = {
+        ok: false,
+        bot: BOT_NAME,
+        username: getBotUsername(env),
+        db: { ok: false },
+        webhook: { ok: false },
+        hasWebhookSecret: Boolean(env.WEBHOOK_SECRET),
+      };
+
+      if (!env.DB) {
+        result.db.error = "D1 binding 'DB' is not configured.";
+        return Response.json(result, { status: 500 });
+      }
+
+      try {
+        const schemaRes = await ensureDatabaseSchema(env.DB);
+        result.db = {
+          ok: true,
+          statementsRun: schemaRes.statementsRun,
+          appliedMigrations: schemaRes.appliedMigrations.length,
+        };
+      } catch (err) {
+        result.db = {
+          ok: false,
+          error: redactSecrets(String(err?.message || err || "Schema setup failed"), [
+            env.TELEGRAM_BOT_TOKEN,
+            env.WEBHOOK_SECRET,
+          ]),
+        };
+        return Response.json(result, { status: 500 });
+      }
+
+      if (!env.TELEGRAM_BOT_TOKEN) {
+        result.webhook = {
+          ok: false,
+          error: "TELEGRAM_BOT_TOKEN is not configured.",
+        };
+        return Response.json(result, { status: 400 });
+      }
+
+      const webhookUrl = `${url.origin}/webhook`;
+      const webhookPayload = {
+        url: webhookUrl,
+        allowed_updates: ["message", "edited_message", "callback_query", "inline_query", "my_chat_member"],
+        drop_pending_updates: false,
+      };
+      if (env.WEBHOOK_SECRET) {
+        webhookPayload.secret_token = env.WEBHOOK_SECRET;
+      }
+
+      try {
+        const tgRes = await callTelegram(env.TELEGRAM_BOT_TOKEN, "setWebhook", webhookPayload);
+        result.webhook = {
+          ok: Boolean(tgRes?.ok),
+          url: webhookUrl,
+          secretTokenSet: Boolean(env.WEBHOOK_SECRET),
+          description: tgRes?.description || (tgRes?.ok ? "Webhook was set" : "Failed to set webhook"),
+        };
+        result.ok = result.db.ok && result.webhook.ok;
+        if (!env.WEBHOOK_SECRET) {
+          result.note = "WEBHOOK_SECRET is not set; consider adding it for extra security.";
+        }
+        return Response.json(result, { status: result.ok ? 200 : 502 });
+      } catch (err) {
+        result.webhook = {
+          ok: false,
+          url: webhookUrl,
+          error: redactSecrets(String(err?.message || err || "setWebhook failed"), [
+            env.TELEGRAM_BOT_TOKEN,
+            env.WEBHOOK_SECRET,
+          ]),
+        };
+        return Response.json(result, { status: 502 });
+      }
     }
 
     if (url.pathname === "/miniapp" || url.pathname === "/miniapp/audio" || url.pathname === "/miniapp/result") {
