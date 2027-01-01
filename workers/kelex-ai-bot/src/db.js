@@ -32,7 +32,7 @@ const SCHEMA_STATEMENTS = [
     tone TEXT NOT NULL DEFAULT 'natural',
     translate_model TEXT NOT NULL DEFAULT 'gemma',
     chat_model TEXT NOT NULL DEFAULT 'gemma',
-    audio_model TEXT NOT NULL DEFAULT 'g36',
+    audio_model TEXT NOT NULL DEFAULT 'tinyasr',
     show_model_badge INTEGER NOT NULL DEFAULT 1,
     chat_memory INTEGER NOT NULL DEFAULT 1,
     chat_tools INTEGER NOT NULL DEFAULT 1,
@@ -111,7 +111,7 @@ const SCHEMA_STATEMENTS = [
 
 const IDEMPOTENT_MIGRATIONS = [
   "ALTER TABLE chat_sessions ADD COLUMN session_type TEXT NOT NULL DEFAULT 'chat'",
-  "ALTER TABLE users ADD COLUMN audio_model TEXT NOT NULL DEFAULT 'g36'",
+  "ALTER TABLE users ADD COLUMN audio_model TEXT NOT NULL DEFAULT 'tinyasr'",
 ];
 
 /**
@@ -256,7 +256,7 @@ export async function getOrCreateUser(db, tgUser, defaults = {}) {
 
   const defTranslate = defaults.default_translate_model || "gemma";
   const defChat = defaults.default_chat_model || "gemma";
-  const defAudio = defaults.default_audio_model || "g36";
+  const defAudio = defaults.default_audio_model || "tinyasr";
   await db
     .prepare(
       `INSERT INTO users (

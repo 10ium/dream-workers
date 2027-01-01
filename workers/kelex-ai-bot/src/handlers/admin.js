@@ -30,6 +30,10 @@ export async function buildAdminHomePayload(db, settings) {
   const groupStats = await db.prepare("SELECT COUNT(*) AS c FROM groups").first();
   const chatStats = await db.prepare("SELECT COUNT(*) AS c FROM chat_sessions").first();
 
+  const tinyPol = settings.model_policy_tinyasr || MODELS.tinyasr.defaultPolicy;
+  const tinyOn = tinyPol !== "owner_only" && settings.audio_allow_tinyasr !== "0";
+  const defAudio = MODELS[settings.default_audio_model || "tinyasr"]?.shortLabel || "TinyASR آفلاین";
+
   const text =
     `👑 <b>تنظیمات ادمین Kelex</b>\n\n` +
     `📊 آمار: <b>${userStats?.c || 0}</b> کاربر | <b>${groupStats?.c || 0}</b> گروه | <b>${chatStats?.c || 0}</b> چت\n\n` +
@@ -37,7 +41,8 @@ export async function buildAdminHomePayload(db, settings) {
     `• دسترسی گروه‌ها: <b>${POLICY_LABELS[settings.group_mode] || settings.group_mode}</b>\n` +
     `• اعضای گروه‌های مجاز: <b>${settings.group_allow_all_members === "1" ? "همه آزاد" : "تابع لیست کاربر"}</b>\n` +
     `• دسترسی چت‌بات: <b>${POLICY_LABELS[settings.chat_access_mode] || settings.chat_access_mode}</b>\n` +
-    `• دسترسی صوت‌نگار: <b>${POLICY_LABELS[settings.audio_access_mode] || settings.audio_access_mode}</b> (جمنای: ${settings.audio_allow_gemini !== "0" ? "✅" : "❌"} | ویسپر: ${settings.audio_allow_whisper !== "0" ? "✅" : "❌"} | TinyASR: ${settings.audio_allow_tinyasr !== "0" ? "✅" : "❌"})\n` +
+    `• صوت‌نگار ابری (Gemini/Whisper): <b>${POLICY_LABELS[settings.audio_access_mode] || settings.audio_access_mode}</b> (جمنای: ${settings.audio_allow_gemini !== "0" ? "✅" : "❌"} | ویسپر: ${settings.audio_allow_whisper !== "0" ? "✅" : "❌"})\n` +
+    `• مدل پیش‌فرض صوت: <b>${escapeHtml(defAudio)}</b> | TinyASR آفلاین: <b>${tinyOn ? "✅" : "❌"}</b>\n` +
     `• کلید شخصی کاربران: <b>${settings.allow_user_keys !== "0" ? "✅ آزاد" : "🔒 بسته"}</b>`;
 
   const rows = [
@@ -113,6 +118,8 @@ async function buildScopePanel(db, scope, title, modeKey, currentMode, includeGr
   }
 
   if (scope === "audio") {
+    const tinyPol = settings.model_policy_tinyasr || MODELS.tinyasr.defaultPolicy;
+    const tinyOn = tinyPol !== "owner_only" && settings.audio_allow_tinyasr !== "0";
     rows.push([
       {
         text: `✨ جمنای صوتی: ${settings.audio_allow_gemini !== "0" ? "✅ روشن" : "❌ خاموش"}`,
@@ -125,8 +132,12 @@ async function buildScopePanel(db, scope, title, modeKey, currentMode, includeGr
     ]);
     rows.push([
       {
-        text: `📱 TinyASR آفلاین (همه): ${settings.audio_allow_tinyasr !== "0" ? "✅ روشن" : "❌ خاموش"}`,
+        text: `📱 TinyASR آفلاین: ${tinyOn ? "✅ آزاد" : "👑 فقط خودم"}`,
         callback_data: "adm:taud:tiny",
+      },
+      {
+        text: `⚙️ دسترسی جزئی TinyASR`,
+        callback_data: "adm:m:tinyasr",
       },
     ]);
   }
@@ -174,17 +185,34 @@ async function buildRemoveMenuPayload(db, scope) {
 function buildModelsAdminList(settings) {
   const text =
     "🤖 <b>مدیریت دسترسی تک‌تک مدل‌ها</b>\n\n" +
-    "هر مدل رو انتخاب کن تا ببینی کی اجازه استفاده ازش رو داره (همه / فقط مجاز / همه جز مسدود / فقط خودم):";
+    "مدل‌ها بر اساس سرویس دسته‌بندی شده‌اند. روی هر مدل بزن تا سطح دسترسی‌اش (🌍 همه / ✅ مجازها / 🚫 همه جز مسدود / 👑 فقط خودم) را تنظیم کنی:";
+
+  const iconFor = (k) => {
+    const pol = settings[`model_policy_${k}`] || MODELS[k].defaultPolicy;
+    return pol === "everyone" ? "🌍" : pol === "allowlist" ? "✅" : pol === "blocklist" ? "🚫" : "👑";
+  };
+  const pushPairs = (rows, keys) => {
+    const valid = keys.filter((k) => MODELS[k]);
+    for (let i = 0; i < valid.length; i += 2) {
+      rows.push(
+        valid.slice(i, i + 2).map((k) => ({
+          text: `${iconFor(k)} ${MODELS[k].shortLabel}`,
+          callback_data: `adm:m:${k}`,
+        }))
+      );
+    }
+  };
+
   const rows = [];
-  for (let i = 0; i < MODEL_KEYS.length; i += 2) {
-    const pair = MODEL_KEYS.slice(i, i + 2).map((k) => {
-      const m = MODELS[k];
-      const pol = settings[`model_policy_${k}`] || m.defaultPolicy;
-      const icon = pol === "everyone" ? "🌍" : pol === "allowlist" ? "✅" : pol === "blocklist" ? "🚫" : "👑";
-      return { text: `${icon} ${m.shortLabel}`, callback_data: `adm:m:${k}` };
-    });
-    rows.push(pair);
-  }
+  // 1) Offline & Audio-only
+  pushPairs(rows, ["tinyasr", "whisper", "transcribe35"]);
+  // 2) Cloudflare Workers AI (Free)
+  pushPairs(rows, ["gemma", "gpt20", "qwen", "gpt120", "m2m"]);
+  // 3) Google Gemini
+  pushPairs(rows, ["flash", "latest", "g36", "lite31", "g38", "hydrogen", "helium", "carbon", "neon"]);
+  // 4) OpenRouter
+  pushPairs(rows, ["particle", "ernie", "nemotron", "or-gemma"]);
+
   rows.push([
     { text: "🔙 پنل ادمین", callback_data: "adm:home" },
     { text: "🏠 منوی اصلی", callback_data: "nav:home" },
@@ -256,14 +284,17 @@ export async function handleAdminCallbacks(db, env, userRecord, cb, parts, spawn
   }
 
   if (action === "taud") {
-    const key =
-      parts[2] === "whi"
-        ? "audio_allow_whisper"
-        : parts[2] === "tiny"
-        ? "audio_allow_tinyasr"
-        : "audio_allow_gemini";
-    const next = settings[key] !== "0" ? "0" : "1";
-    await setSetting(db, key, next);
+    if (parts[2] === "tiny") {
+      // Single source of truth: sync audio_allow_tinyasr with model_policy_tinyasr
+      const curPol = settings.model_policy_tinyasr || MODELS.tinyasr.defaultPolicy;
+      const nextAllow = curPol === "owner_only" || settings.audio_allow_tinyasr === "0";
+      await setSetting(db, "model_policy_tinyasr", nextAllow ? "everyone" : "owner_only");
+      await setSetting(db, "audio_allow_tinyasr", nextAllow ? "1" : "0");
+    } else {
+      const key = parts[2] === "whi" ? "audio_allow_whisper" : "audio_allow_gemini";
+      const next = settings[key] !== "0" ? "0" : "1";
+      await setSetting(db, key, next);
+    }
     const updated = await getAllSettings(db);
     const p = await buildScopePanel(
       db,

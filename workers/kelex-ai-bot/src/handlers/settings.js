@@ -1,4 +1,10 @@
-import { checkAudioFeatureAccess, checkChatFeatureAccess, getPermittedModelsForUser, isOwner } from "../access.js";
+import {
+  checkAudioFeatureAccess,
+  checkChatFeatureAccess,
+  getPermittedModelsForUser,
+  isOwner,
+  resolveModelCredentials,
+} from "../access.js";
 import { validateProviderKey } from "../ai.js";
 import { getLanguageInfo, MODELS, MODEL_KEYS, POPULAR_LANGUAGES, TONES } from "../config.js";
 import { encryptSecret } from "../crypto.js";
@@ -16,9 +22,12 @@ export async function buildSettingsMainPayload(db, env, settings, userRecord) {
   const toneInfo = TONES[userRecord.tone] || TONES.natural;
   const trModel = MODELS[userRecord.translate_model] || MODELS.gemma;
   const chModel = MODELS[userRecord.chat_model] || MODELS.gemma;
-  const auModel = MODELS[userRecord.audio_model || "g36"] || MODELS.g36;
+  const auModelKey = userRecord.audio_model || settings.default_audio_model || "tinyasr";
+  const auModel = MODELS[auModelKey] || MODELS.tinyasr;
   const chatPerm = await checkChatFeatureAccess(db, env, settings, userRecord.user_id);
   const audioPerm = await checkAudioFeatureAccess(db, env, settings, userRecord.user_id);
+  const tinyPerm = await resolveModelCredentials(db, env, settings, userRecord, "tinyasr", "audio");
+  const showAudioSetting = audioPerm.allowed || tinyPerm.allowed;
 
   const modeLabel = userRecord.mode === "chat" ? "🤖 چت با هوش مصنوعی" : userRecord.mode === "transcribe" ? "🎙 صوت‌نگار" : "🌐 مترجم";
   const badgeLabel = userRecord.show_model_badge !== 0 ? "✅ روشن" : "❌ خاموش";
@@ -35,7 +44,7 @@ export async function buildSettingsMainPayload(db, env, settings, userRecord) {
     `• لحن ترجمه: <b>${escapeHtml(toneInfo.labelFa)}</b>\n` +
     `• مدل ترجمه: <b>${escapeHtml(trModel.label)}</b>\n` +
     `• مدل چت‌بات: <b>${escapeHtml(chModel.label)}</b>\n` +
-    (audioPerm.allowed ? `• مدل صوت‌نگار: <b>${escapeHtml(auModel.label)}</b>\n` : "") +
+    (showAudioSetting ? `• مدل صوت‌نگار: <b>${escapeHtml(auModel.label)}</b>\n` : "") +
     `• نمایش نام مدل زیر پاسخ: <b>${badgeLabel}</b>\n` +
     (chatPerm.allowed
       ? `• حافظه چت‌بات: <b>${memLabel}</b> | ابزارهای زنده: <b>${toolLabel}</b>\n`
@@ -63,7 +72,7 @@ export async function buildSettingsMainPayload(db, env, settings, userRecord) {
     { text: "🌐 مدل ترجمه", callback_data: "st:modelmenu:tr" },
     ...(chatPerm.allowed ? [{ text: "🤖 مدل چت", callback_data: "st:modelmenu:ch" }] : []),
   ]);
-  if (audioPerm.allowed) {
+  if (showAudioSetting) {
     rows.push([{ text: "🎙 مدل صوت", callback_data: "st:modelmenu:au" }]);
   }
   if (chatPerm.allowed) {
@@ -114,11 +123,15 @@ async function buildModelPickerPayload(db, env, settings, userRecord, target) {
   const isChat = target === "ch";
   const isAudio = target === "au";
   const modeKey = isAudio ? "audio" : isChat ? "chat" : "translate";
-  const current = isAudio ? userRecord.audio_model || "g36" : isChat ? userRecord.chat_model : userRecord.translate_model;
+  const current = isAudio
+    ? userRecord.audio_model || settings.default_audio_model || "tinyasr"
+    : isChat
+    ? userRecord.chat_model
+    : userRecord.translate_model;
   const permitted = new Set(await getPermittedModelsForUser(db, env, settings, userRecord, modeKey));
 
   const text = isAudio
-    ? "🎙 <b>انتخاب مدل پیش‌فرض صوت‌نگار:</b>\nمدل‌های Gemini برای موزیک و ویدیومسیج عالی‌اند؛ Whisper برای ویس‌های معمولی کاملاً رایگان است."
+    ? "🎙 <b>انتخاب مدل پیش‌فرض صوت‌نگار:</b>\n• <b>TinyASR آفلاین</b>: پیش‌فرض، رایگان و دوزبانه (فارسی/انگلیسی) روی گوشی شما، بدون مصرف سهمیه API.\n• مدل‌های <b>Gemini</b> برای موزیک و ویدیومسیج عالی‌اند؛ <b>Whisper</b> هم رایگان ابری است."
     : isChat
     ? "🤖 <b>انتخاب مدل پیش‌فرض چت‌بات:</b>\nمدل‌هایی که 🔒 دارند برای شما بسته هستند یا نیاز به کلید شخصی دارند."
     : "🧠 <b>انتخاب مدل پیش‌فرض ترجمه:</b>\nمدل‌هایی که 🔒 دارند برای شما بسته هستند یا نیاز به کلید شخصی دارند.";
@@ -259,7 +272,7 @@ export async function handleSettingsCallbacks(db, env, settings, userRecord, cb,
   if (sub === "modelmenu") {
     const target = parts[2] === "au" ? "au" : parts[2] === "ch" ? "ch" : "tr";
     const p = await buildModelPickerPayload(db, env, settings, userRecord, target);
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
+    await deliverPanelReply(token, cb, p.text, p.reply_markup, spawnNew);
     await answerCallback(token, cb.id);
     return;
   }
@@ -394,11 +407,15 @@ export function buildGroupSettingsPayload(groupRecord) {
         ],
         [
           { text: `${curModel === "gemma" ? "✅ " : ""}✨ Gemma 4`, callback_data: "gs:mod:gemma" },
-          { text: `${curModel === "qwen" ? "✅ " : ""}🌐 Qwen 3.8`, callback_data: "gs:mod:qwen" },
+          { text: `${curModel === "gpt20" ? "✅ " : ""}⚡ GPT-OSS 20B`, callback_data: "gs:mod:gpt20" },
         ],
         [
-          { text: `${curModel === "gpt20" ? "✅ " : ""}⚡ GPT-OSS 20B`, callback_data: "gs:mod:gpt20" },
+          { text: `${curModel === "qwen" ? "✅ " : ""}🌐 Qwen 3.8`, callback_data: "gs:mod:qwen" },
+          { text: `${curModel === "gpt120" ? "✅ " : ""}🧠 GPT-OSS 120B`, callback_data: "gs:mod:gpt120" },
+        ],
+        [
           { text: `${curModel === "m2m" ? "✅ " : ""}📘 M2M100`, callback_data: "gs:mod:m2m" },
+          { text: `${curModel === "flash" ? "✅ " : ""}💎 Gemini Flash-Lite`, callback_data: "gs:mod:flash" },
         ],
         [
           { text: `${curTone === "natural" ? "✅ " : ""}🎭 عادی`, callback_data: "gs:tone:natural" },

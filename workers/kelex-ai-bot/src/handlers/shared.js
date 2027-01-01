@@ -1,4 +1,10 @@
-import { checkAudioFeatureAccess, checkChatFeatureAccess, getPermittedModelsForUser, isOwner } from "../access.js";
+import {
+  checkAudioFeatureAccess,
+  checkChatFeatureAccess,
+  getPermittedModelsForUser,
+  isOwner,
+  resolveModelCredentials,
+} from "../access.js";
 import { BOT_NAME, BOT_USERNAME, getLanguageInfo, MODELS } from "../config.js";
 import { redactSecrets } from "../crypto.js";
 import { listChatSessions, saveRetryCache } from "../db.js";
@@ -33,6 +39,8 @@ export async function buildHomeDashboardPayload(db, env, settings, userRecord) {
   const owner = isOwner(userRecord.user_id, env);
   const chatPerm = await checkChatFeatureAccess(db, env, settings, userRecord.user_id);
   const audioPerm = await checkAudioFeatureAccess(db, env, settings, userRecord.user_id);
+  const tinyPerm = await resolveModelCredentials(db, env, settings, userRecord, "tinyasr", "audio");
+  const showAudio = audioPerm.allowed || tinyPerm.allowed;
   const botUsername = String(env?.BOT_USERNAME || BOT_USERNAME).trim();
   const sessions = await listChatSessions(db, userRecord.user_id, 6);
   const activeSess = sessions.find((s) => s.id === userRecord.active_chat_id) || sessions[0] || null;
@@ -41,7 +49,8 @@ export async function buildHomeDashboardPayload(db, env, settings, userRecord) {
   const outLang = getLanguageInfo(userRecord.output_lang)?.fa || userRecord.output_lang;
   const trModel = MODELS[userRecord.translate_model]?.shortLabel || userRecord.translate_model;
   const chModel = MODELS[userRecord.chat_model]?.shortLabel || userRecord.chat_model;
-  const auModel = MODELS[userRecord.audio_model || "g36"]?.shortLabel || "Gemini 3.6";
+  const auModelKey = userRecord.audio_model || settings.default_audio_model || "tinyasr";
+  const auModel = MODELS[auModelKey]?.shortLabel || "TinyASR آفلاین";
 
   const activeModeText =
     activeType === "chat" ? "🤖 چت‌بات" : activeType === "transcribe" ? "🎙 صوت‌نگار" : "🌐 مترجم";
@@ -54,7 +63,7 @@ export async function buildHomeDashboardPayload(db, env, settings, userRecord) {
     `• زبان خروجی ترجمه: <b>${escapeHtml(outLang)}</b>\n` +
     `• مدل ترجمه: <b>${escapeHtml(trModel)}</b>` +
     (chatPerm.allowed ? ` | چت: <b>${escapeHtml(chModel)}</b>` : "") +
-    (audioPerm.allowed ? ` | صوت: <b>${escapeHtml(auModel)}</b>` : "") +
+    (showAudio ? ` | صوت: <b>${escapeHtml(auModel)}</b>` : "") +
     `\n\nمی‌تونی یکی از چت‌های قبلی‌ت رو باز کنی یا با <b>«➕ ساخت چت جدید»</b> یک تاپیک/چت جدید با اسم دلخواه بسازی:`;
 
   const rows = [];
@@ -100,7 +109,8 @@ export function getHelpHtml(isOwnerUser, chatAllowed, botUsername = "KelexAibot"
     `  <code>/to ja</code> ⬅️ ترجمه با کد زبان\n` +
     `• <b>انتخاب مدل و لحن داخل دستور:</b>\n` +
     `  مثال: <code>/fa qwen</code> یا <code>/fa flash casual</code> یا <code>/en formal</code>\n` +
-    `  مدل‌ها: <code>gemma</code>, <code>gpt20</code>, <code>qwen</code>, <code>gpt120</code>, <code>m2m</code>, <code>flash</code>, <code>hydrogen</code>, <code>latest</code>, <code>particle</code>, <code>ernie</code>, <code>nemotron</code>\n` +
+    `  مدل‌های ترجمه/چت: <code>gemma</code>, <code>gpt20</code>, <code>qwen</code>, <code>gpt120</code>, <code>m2m</code>, <code>flash</code>, <code>latest</code>, <code>g36</code>, <code>lite31</code>, <code>g38</code>, <code>hydrogen</code>, <code>helium</code>, <code>carbon</code>, <code>neon</code>, <code>particle</code>, <code>ernie</code>, <code>nemotron</code>, <code>or-gemma</code>\n` +
+    `  مدل‌های صوتی: <code>tinyasr</code> (آفلاین رایگان), <code>whisper</code>, <code>g36</code>, <code>lite31</code>, <code>transcribe</code>, <code>g38</code>, <code>hydrogen</code>\n` +
     `• <b>حالت Inline (بدون اد کردن بات در هیچ چتی):</b>\n` +
     `  در هر چتی تایپ کن: <code>@${botUsername} سلام چطوری</code>\n\n` +
     `⚙️ <b>تنظیمات و کلید شخصی:</b>\n` +

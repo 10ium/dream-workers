@@ -117,6 +117,9 @@ export async function resolveModelCredentials(db, env, settings, userRecord, mod
     if (model.provider === "gemini" && settings.audio_allow_gemini === "0") {
       return { allowed: false, reason: "gemini_audio_disabled" };
     }
+    if (model.provider === "local" && settings.audio_allow_tinyasr === "0") {
+      return { allowed: false, reason: "tinyasr_disabled" };
+    }
   }
 
   const uid = String(userRecord.user_id);
@@ -151,6 +154,9 @@ export async function resolveModelCredentials(db, env, settings, userRecord, mod
     if (model.provider === "cf") {
       return { allowed: true, reason: "owner", apiKey: null, keySource: "cf" };
     }
+    if (model.provider === "local") {
+      return { allowed: true, reason: "owner", apiKey: null, keySource: "local" };
+    }
     const key = userPersonalKey || ownerKey;
     if (!key) return { allowed: false, reason: "missing_owner_key" };
     return { allowed: true, reason: "owner", apiKey: key, keySource: userPersonalKey ? "user" : "owner" };
@@ -180,6 +186,9 @@ export async function resolveModelCredentials(db, env, settings, userRecord, mod
 
   if (model.provider === "cf") {
     return { allowed: true, reason: "policy", apiKey: null, keySource: "cf" };
+  }
+  if (model.provider === "local") {
+    return { allowed: true, reason: "policy", apiKey: null, keySource: "local" };
   }
   if (!ownerKey) {
     return { allowed: false, reason: "missing_provider_key" };

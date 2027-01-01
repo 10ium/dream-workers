@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS users (
   tone TEXT NOT NULL DEFAULT 'natural',
   translate_model TEXT NOT NULL DEFAULT 'gemma',
   chat_model TEXT NOT NULL DEFAULT 'gemma',
-  audio_model TEXT NOT NULL DEFAULT 'g36',
+  audio_model TEXT NOT NULL DEFAULT 'tinyasr',
   show_model_badge INTEGER NOT NULL DEFAULT 1,
   chat_memory INTEGER NOT NULL DEFAULT 1,
   chat_tools INTEGER NOT NULL DEFAULT 1,

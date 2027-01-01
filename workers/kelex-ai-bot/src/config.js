@@ -21,7 +21,7 @@ export const DEFAULT_GLOBAL_SETTINGS = {
   allow_user_keys: "1",             // 1 = users can store encrypted personal Gemini/OpenRouter keys
   default_translate_model: "gemma",
   default_chat_model: "gemma",
-  default_audio_model: "g36",
+  default_audio_model: "tinyasr",
 };
 
 /**
@@ -252,6 +252,21 @@ export const MODELS = {
     defaultPolicy: "owner_only",
     fallbackOrder: ["g36", "lite31", "gemma"],
     audioFallbackOrder: ["g36", "lite31", "whisper"],
+  },
+  tinyasr: {
+    key: "tinyasr",
+    aliases: ["tinyasr", "tiny", "offline", "local", "fa-en"],
+    label: "TinyASR (آفلاین فارسی-انگلیسی)",
+    shortLabel: "TinyASR آفلاین",
+    provider: "local",
+    modelId: "tinyasr-fa-tzf7",
+    supportsTranslate: false,
+    supportsChat: false,
+    supportsAudio: true,
+    supportsTone: false,
+    defaultPolicy: "everyone",
+    fallbackOrder: [],
+    audioFallbackOrder: ["whisper", "g36", "lite31"],
   },
   whisper: {
     key: "whisper",

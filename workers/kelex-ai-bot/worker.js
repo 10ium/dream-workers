@@ -22,7 +22,7 @@ const DEFAULT_GLOBAL_SETTINGS = {
   allow_user_keys: "1",             // 1 = users can store encrypted personal Gemini/OpenRouter keys
   default_translate_model: "gemma",
   default_chat_model: "gemma",
-  default_audio_model: "g36",
+  default_audio_model: "tinyasr",
 };
 
 /**
@@ -253,6 +253,21 @@ const MODELS = {
     defaultPolicy: "owner_only",
     fallbackOrder: ["g36", "lite31", "gemma"],
     audioFallbackOrder: ["g36", "lite31", "whisper"],
+  },
+  tinyasr: {
+    key: "tinyasr",
+    aliases: ["tinyasr", "tiny", "offline", "local", "fa-en"],
+    label: "TinyASR (آفلاین فارسی-انگلیسی)",
+    shortLabel: "TinyASR آفلاین",
+    provider: "local",
+    modelId: "tinyasr-fa-tzf7",
+    supportsTranslate: false,
+    supportsChat: false,
+    supportsAudio: true,
+    supportsTone: false,
+    defaultPolicy: "everyone",
+    fallbackOrder: [],
+    audioFallbackOrder: ["whisper", "g36", "lite31"],
   },
   whisper: {
     key: "whisper",
@@ -657,7 +672,7 @@ const SCHEMA_STATEMENTS = [
     tone TEXT NOT NULL DEFAULT 'natural',
     translate_model TEXT NOT NULL DEFAULT 'gemma',
     chat_model TEXT NOT NULL DEFAULT 'gemma',
-    audio_model TEXT NOT NULL DEFAULT 'g36',
+    audio_model TEXT NOT NULL DEFAULT 'tinyasr',
     show_model_badge INTEGER NOT NULL DEFAULT 1,
     chat_memory INTEGER NOT NULL DEFAULT 1,
     chat_tools INTEGER NOT NULL DEFAULT 1,
@@ -736,7 +751,7 @@ const SCHEMA_STATEMENTS = [
 
 const IDEMPOTENT_MIGRATIONS = [
   "ALTER TABLE chat_sessions ADD COLUMN session_type TEXT NOT NULL DEFAULT 'chat'",
-  "ALTER TABLE users ADD COLUMN audio_model TEXT NOT NULL DEFAULT 'g36'",
+  "ALTER TABLE users ADD COLUMN audio_model TEXT NOT NULL DEFAULT 'tinyasr'",
 ];
 
 /**
@@ -881,7 +896,7 @@ async function getOrCreateUser(db, tgUser, defaults = {}) {
 
   const defTranslate = defaults.default_translate_model || "gemma";
   const defChat = defaults.default_chat_model || "gemma";
-  const defAudio = defaults.default_audio_model || "g36";
+  const defAudio = defaults.default_audio_model || "tinyasr";
   await db
     .prepare(
       `INSERT INTO users (
@@ -1323,6 +1338,9 @@ async function resolveModelCredentials(db, env, settings, userRecord, modelKey, 
     if (model.provider === "gemini" && settings.audio_allow_gemini === "0") {
       return { allowed: false, reason: "gemini_audio_disabled" };
     }
+    if (model.provider === "local" && settings.audio_allow_tinyasr === "0") {
+      return { allowed: false, reason: "tinyasr_disabled" };
+    }
   }
 
   const uid = String(userRecord.user_id);
@@ -1357,6 +1375,9 @@ async function resolveModelCredentials(db, env, settings, userRecord, modelKey, 
     if (model.provider === "cf") {
       return { allowed: true, reason: "owner", apiKey: null, keySource: "cf" };
     }
+    if (model.provider === "local") {
+      return { allowed: true, reason: "owner", apiKey: null, keySource: "local" };
+    }
     const key = userPersonalKey || ownerKey;
     if (!key) return { allowed: false, reason: "missing_owner_key" };
     return { allowed: true, reason: "owner", apiKey: key, keySource: userPersonalKey ? "user" : "owner" };
@@ -1386,6 +1407,9 @@ async function resolveModelCredentials(db, env, settings, userRecord, modelKey, 
 
   if (model.provider === "cf") {
     return { allowed: true, reason: "policy", apiKey: null, keySource: "cf" };
+  }
+  if (model.provider === "local") {
+    return { allowed: true, reason: "policy", apiKey: null, keySource: "local" };
   }
   if (!ownerKey) {
     return { allowed: false, reason: "missing_provider_key" };
@@ -1942,13 +1966,18 @@ async function executeAudioTranscription({
   let primary =
     requestedModelKey && MODELS[requestedModelKey]?.supportsAudio
       ? requestedModelKey
-      : userRecord.audio_model || settings.default_audio_model || "g36";
+      : userRecord.audio_model || settings.default_audio_model || "tinyasr";
 
-  if (isVideo && (primary === "whisper" || primary === "transcribe35")) {
+  // Local on-device Mini App (TinyASR) runs client-side; skip to cloud fallback when invoked server-side
+  if (primary === "tinyasr") {
+    const cloudAlt = permitted.find((k) => MODELS[k]?.provider !== "local" && (!isVideo || (MODELS[k]?.provider === "gemini" && k !== "transcribe35")));
+    if (cloudAlt) primary = cloudAlt;
+  } else if (isVideo && (primary === "whisper" || primary === "transcribe35")) {
     const geminiAlt = permitted.find((k) => MODELS[k]?.provider === "gemini" && k !== "transcribe35");
     if (geminiAlt) primary = geminiAlt;
   } else if (!requestedModelKey && !permitted.includes(primary) && permitted.length > 0) {
-    primary = permitted[0];
+    const cloudAlt = permitted.find((k) => MODELS[k]?.provider !== "local");
+    if (cloudAlt) primary = cloudAlt;
   }
 
   const candidates = [primary, ...(MODELS[primary]?.audioFallbackOrder || [])];
@@ -1963,6 +1992,7 @@ async function executeAudioTranscription({
 
     const model = MODELS[candidateKey];
     if (!model || !model.supportsAudio) continue;
+    if (model.provider === "local") continue;
     if (isVideo && (model.provider === "cf" || model.apiKind === "transcribe")) {
       errors.push(`${model.shortLabel}: Video messages require multimodal Gemini`);
       continue;
@@ -2436,6 +2466,8 @@ async function buildHomeDashboardPayload(db, env, settings, userRecord) {
   const owner = isOwner(userRecord.user_id, env);
   const chatPerm = await checkChatFeatureAccess(db, env, settings, userRecord.user_id);
   const audioPerm = await checkAudioFeatureAccess(db, env, settings, userRecord.user_id);
+  const tinyPerm = await resolveModelCredentials(db, env, settings, userRecord, "tinyasr", "audio");
+  const showAudio = audioPerm.allowed || tinyPerm.allowed;
   const botUsername = String(env?.BOT_USERNAME || BOT_USERNAME).trim();
   const sessions = await listChatSessions(db, userRecord.user_id, 6);
   const activeSess = sessions.find((s) => s.id === userRecord.active_chat_id) || sessions[0] || null;
@@ -2444,7 +2476,8 @@ async function buildHomeDashboardPayload(db, env, settings, userRecord) {
   const outLang = getLanguageInfo(userRecord.output_lang)?.fa || userRecord.output_lang;
   const trModel = MODELS[userRecord.translate_model]?.shortLabel || userRecord.translate_model;
   const chModel = MODELS[userRecord.chat_model]?.shortLabel || userRecord.chat_model;
-  const auModel = MODELS[userRecord.audio_model || "g36"]?.shortLabel || "Gemini 3.6";
+  const auModelKey = userRecord.audio_model || settings.default_audio_model || "tinyasr";
+  const auModel = MODELS[auModelKey]?.shortLabel || "TinyASR آفلاین";
 
   const activeModeText =
     activeType === "chat" ? "🤖 چت‌بات" : activeType === "transcribe" ? "🎙 صوت‌نگار" : "🌐 مترجم";
@@ -2457,7 +2490,7 @@ async function buildHomeDashboardPayload(db, env, settings, userRecord) {
     `• زبان خروجی ترجمه: <b>${escapeHtml(outLang)}</b>\n` +
     `• مدل ترجمه: <b>${escapeHtml(trModel)}</b>` +
     (chatPerm.allowed ? ` | چت: <b>${escapeHtml(chModel)}</b>` : "") +
-    (audioPerm.allowed ? ` | صوت: <b>${escapeHtml(auModel)}</b>` : "") +
+    (showAudio ? ` | صوت: <b>${escapeHtml(auModel)}</b>` : "") +
     `\n\nمی‌تونی یکی از چت‌های قبلی‌ت رو باز کنی یا با <b>«➕ ساخت چت جدید»</b> یک تاپیک/چت جدید با اسم دلخواه بسازی:`;
 
   const rows = [];
@@ -2503,7 +2536,8 @@ function getHelpHtml(isOwnerUser, chatAllowed, botUsername = "KelexAibot", audio
     `  <code>/to ja</code> ⬅️ ترجمه با کد زبان\n` +
     `• <b>انتخاب مدل و لحن داخل دستور:</b>\n` +
     `  مثال: <code>/fa qwen</code> یا <code>/fa flash casual</code> یا <code>/en formal</code>\n` +
-    `  مدل‌ها: <code>gemma</code>, <code>gpt20</code>, <code>qwen</code>, <code>gpt120</code>, <code>m2m</code>, <code>flash</code>, <code>hydrogen</code>, <code>latest</code>, <code>particle</code>, <code>ernie</code>, <code>nemotron</code>\n` +
+    `  مدل‌های ترجمه/چت: <code>gemma</code>, <code>gpt20</code>, <code>qwen</code>, <code>gpt120</code>, <code>m2m</code>, <code>flash</code>, <code>latest</code>, <code>g36</code>, <code>lite31</code>, <code>g38</code>, <code>hydrogen</code>, <code>helium</code>, <code>carbon</code>, <code>neon</code>, <code>particle</code>, <code>ernie</code>, <code>nemotron</code>, <code>or-gemma</code>\n` +
+    `  مدل‌های صوتی: <code>tinyasr</code> (آفلاین رایگان), <code>whisper</code>, <code>g36</code>, <code>lite31</code>, <code>transcribe</code>, <code>g38</code>, <code>hydrogen</code>\n` +
     `• <b>حالت Inline (بدون اد کردن بات در هیچ چتی):</b>\n` +
     `  در هر چتی تایپ کن: <code>@${botUsername} سلام چطوری</code>\n\n` +
     `⚙️ <b>تنظیمات و کلید شخصی:</b>\n` +
@@ -2816,6 +2850,10 @@ async function buildAdminHomePayload(db, settings) {
   const groupStats = await db.prepare("SELECT COUNT(*) AS c FROM groups").first();
   const chatStats = await db.prepare("SELECT COUNT(*) AS c FROM chat_sessions").first();
 
+  const tinyPol = settings.model_policy_tinyasr || MODELS.tinyasr.defaultPolicy;
+  const tinyOn = tinyPol !== "owner_only" && settings.audio_allow_tinyasr !== "0";
+  const defAudio = MODELS[settings.default_audio_model || "tinyasr"]?.shortLabel || "TinyASR آفلاین";
+
   const text =
     `👑 <b>تنظیمات ادمین Kelex</b>\n\n` +
     `📊 آمار: <b>${userStats?.c || 0}</b> کاربر | <b>${groupStats?.c || 0}</b> گروه | <b>${chatStats?.c || 0}</b> چت\n\n` +
@@ -2823,7 +2861,8 @@ async function buildAdminHomePayload(db, settings) {
     `• دسترسی گروه‌ها: <b>${POLICY_LABELS[settings.group_mode] || settings.group_mode}</b>\n` +
     `• اعضای گروه‌های مجاز: <b>${settings.group_allow_all_members === "1" ? "همه آزاد" : "تابع لیست کاربر"}</b>\n` +
     `• دسترسی چت‌بات: <b>${POLICY_LABELS[settings.chat_access_mode] || settings.chat_access_mode}</b>\n` +
-    `• دسترسی صوت‌نگار: <b>${POLICY_LABELS[settings.audio_access_mode] || settings.audio_access_mode}</b> (جمنای: ${settings.audio_allow_gemini !== "0" ? "✅" : "❌"} | ویسپر: ${settings.audio_allow_whisper !== "0" ? "✅" : "❌"} | TinyASR: ${settings.audio_allow_tinyasr !== "0" ? "✅" : "❌"})\n` +
+    `• صوت‌نگار ابری (Gemini/Whisper): <b>${POLICY_LABELS[settings.audio_access_mode] || settings.audio_access_mode}</b> (جمنای: ${settings.audio_allow_gemini !== "0" ? "✅" : "❌"} | ویسپر: ${settings.audio_allow_whisper !== "0" ? "✅" : "❌"})\n` +
+    `• مدل پیش‌فرض صوت: <b>${escapeHtml(defAudio)}</b> | TinyASR آفلاین: <b>${tinyOn ? "✅" : "❌"}</b>\n` +
     `• کلید شخصی کاربران: <b>${settings.allow_user_keys !== "0" ? "✅ آزاد" : "🔒 بسته"}</b>`;
 
   const rows = [
@@ -2899,6 +2938,8 @@ async function buildScopePanel(db, scope, title, modeKey, currentMode, includeGr
   }
 
   if (scope === "audio") {
+    const tinyPol = settings.model_policy_tinyasr || MODELS.tinyasr.defaultPolicy;
+    const tinyOn = tinyPol !== "owner_only" && settings.audio_allow_tinyasr !== "0";
     rows.push([
       {
         text: `✨ جمنای صوتی: ${settings.audio_allow_gemini !== "0" ? "✅ روشن" : "❌ خاموش"}`,
@@ -2911,8 +2952,12 @@ async function buildScopePanel(db, scope, title, modeKey, currentMode, includeGr
     ]);
     rows.push([
       {
-        text: `📱 TinyASR آفلاین (همه): ${settings.audio_allow_tinyasr !== "0" ? "✅ روشن" : "❌ خاموش"}`,
+        text: `📱 TinyASR آفلاین: ${tinyOn ? "✅ آزاد" : "👑 فقط خودم"}`,
         callback_data: "adm:taud:tiny",
+      },
+      {
+        text: `⚙️ دسترسی جزئی TinyASR`,
+        callback_data: "adm:m:tinyasr",
       },
     ]);
   }
@@ -2960,17 +3005,34 @@ async function buildRemoveMenuPayload(db, scope) {
 function buildModelsAdminList(settings) {
   const text =
     "🤖 <b>مدیریت دسترسی تک‌تک مدل‌ها</b>\n\n" +
-    "هر مدل رو انتخاب کن تا ببینی کی اجازه استفاده ازش رو داره (همه / فقط مجاز / همه جز مسدود / فقط خودم):";
+    "مدل‌ها بر اساس سرویس دسته‌بندی شده‌اند. روی هر مدل بزن تا سطح دسترسی‌اش (🌍 همه / ✅ مجازها / 🚫 همه جز مسدود / 👑 فقط خودم) را تنظیم کنی:";
+
+  const iconFor = (k) => {
+    const pol = settings[`model_policy_${k}`] || MODELS[k].defaultPolicy;
+    return pol === "everyone" ? "🌍" : pol === "allowlist" ? "✅" : pol === "blocklist" ? "🚫" : "👑";
+  };
+  const pushPairs = (rows, keys) => {
+    const valid = keys.filter((k) => MODELS[k]);
+    for (let i = 0; i < valid.length; i += 2) {
+      rows.push(
+        valid.slice(i, i + 2).map((k) => ({
+          text: `${iconFor(k)} ${MODELS[k].shortLabel}`,
+          callback_data: `adm:m:${k}`,
+        }))
+      );
+    }
+  };
+
   const rows = [];
-  for (let i = 0; i < MODEL_KEYS.length; i += 2) {
-    const pair = MODEL_KEYS.slice(i, i + 2).map((k) => {
-      const m = MODELS[k];
-      const pol = settings[`model_policy_${k}`] || m.defaultPolicy;
-      const icon = pol === "everyone" ? "🌍" : pol === "allowlist" ? "✅" : pol === "blocklist" ? "🚫" : "👑";
-      return { text: `${icon} ${m.shortLabel}`, callback_data: `adm:m:${k}` };
-    });
-    rows.push(pair);
-  }
+  // 1) Offline & Audio-only
+  pushPairs(rows, ["tinyasr", "whisper", "transcribe35"]);
+  // 2) Cloudflare Workers AI (Free)
+  pushPairs(rows, ["gemma", "gpt20", "qwen", "gpt120", "m2m"]);
+  // 3) Google Gemini
+  pushPairs(rows, ["flash", "latest", "g36", "lite31", "g38", "hydrogen", "helium", "carbon", "neon"]);
+  // 4) OpenRouter
+  pushPairs(rows, ["particle", "ernie", "nemotron", "or-gemma"]);
+
   rows.push([
     { text: "🔙 پنل ادمین", callback_data: "adm:home" },
     { text: "🏠 منوی اصلی", callback_data: "nav:home" },
@@ -3042,14 +3104,17 @@ async function handleAdminCallbacks(db, env, userRecord, cb, parts, spawnNew = f
   }
 
   if (action === "taud") {
-    const key =
-      parts[2] === "whi"
-        ? "audio_allow_whisper"
-        : parts[2] === "tiny"
-        ? "audio_allow_tinyasr"
-        : "audio_allow_gemini";
-    const next = settings[key] !== "0" ? "0" : "1";
-    await setSetting(db, key, next);
+    if (parts[2] === "tiny") {
+      // Single source of truth: sync audio_allow_tinyasr with model_policy_tinyasr
+      const curPol = settings.model_policy_tinyasr || MODELS.tinyasr.defaultPolicy;
+      const nextAllow = curPol === "owner_only" || settings.audio_allow_tinyasr === "0";
+      await setSetting(db, "model_policy_tinyasr", nextAllow ? "everyone" : "owner_only");
+      await setSetting(db, "audio_allow_tinyasr", nextAllow ? "1" : "0");
+    } else {
+      const key = parts[2] === "whi" ? "audio_allow_whisper" : "audio_allow_gemini";
+      const next = settings[key] !== "0" ? "0" : "1";
+      await setSetting(db, key, next);
+    }
     const updated = await getAllSettings(db);
     const p = await buildScopePanel(
       db,
@@ -3435,11 +3500,37 @@ async function handleAudioTranscription({
     return;
   }
 
-  const tinyAsrEnabled = settings.audio_allow_tinyasr !== "0";
+  const tinyCreds = await resolveModelCredentials(db, env, settings, userRecord, "tinyasr", "audio");
+  const tinyAsrEnabled = tinyCreds.allowed;
   const tinyBtn =
     !inGroup && tinyAsrEnabled
       ? await buildTinyAsrWebAppButton({ db, env, userRecord, chat, threadId, targetMsg, media })
       : null;
+
+  const selectedAudioModel =
+    modelOverride && MODELS[modelOverride]?.supportsAudio
+      ? modelOverride
+      : userRecord.audio_model || settings.default_audio_model || "tinyasr";
+
+  // When TinyASR is the active/requested model and we're in PV on voice/audio, serve it directly (zero API quota!)
+  if (selectedAudioModel === "tinyasr" && tinyBtn) {
+    await sendHtmlMessage(
+      token,
+      chat.id,
+      "🎙 برای تبدیل رایگان و آفلاین این صوت به متن (مدل دوزبانه فارسی-انگلیسی روی دستگاه خودت، بدون نیاز به API) روی دکمه زیر بزن:",
+      {
+        threadId,
+        replyToMessageId: targetMsg.message_id,
+        replyMarkup: {
+          inline_keyboard: [
+            [tinyBtn],
+            [{ text: "🎙 تغییر مدل صوت", callback_data: "sp:st:modelmenu:au" }],
+          ],
+        },
+      }
+    );
+    return;
+  }
 
   const audioPerm = await checkAudioFeatureAccess(db, env, settings, userRecord.user_id);
   if (!audioPerm.allowed) {
@@ -5193,9 +5284,12 @@ async function buildSettingsMainPayload(db, env, settings, userRecord) {
   const toneInfo = TONES[userRecord.tone] || TONES.natural;
   const trModel = MODELS[userRecord.translate_model] || MODELS.gemma;
   const chModel = MODELS[userRecord.chat_model] || MODELS.gemma;
-  const auModel = MODELS[userRecord.audio_model || "g36"] || MODELS.g36;
+  const auModelKey = userRecord.audio_model || settings.default_audio_model || "tinyasr";
+  const auModel = MODELS[auModelKey] || MODELS.tinyasr;
   const chatPerm = await checkChatFeatureAccess(db, env, settings, userRecord.user_id);
   const audioPerm = await checkAudioFeatureAccess(db, env, settings, userRecord.user_id);
+  const tinyPerm = await resolveModelCredentials(db, env, settings, userRecord, "tinyasr", "audio");
+  const showAudioSetting = audioPerm.allowed || tinyPerm.allowed;
 
   const modeLabel = userRecord.mode === "chat" ? "🤖 چت با هوش مصنوعی" : userRecord.mode === "transcribe" ? "🎙 صوت‌نگار" : "🌐 مترجم";
   const badgeLabel = userRecord.show_model_badge !== 0 ? "✅ روشن" : "❌ خاموش";
@@ -5212,7 +5306,7 @@ async function buildSettingsMainPayload(db, env, settings, userRecord) {
     `• لحن ترجمه: <b>${escapeHtml(toneInfo.labelFa)}</b>\n` +
     `• مدل ترجمه: <b>${escapeHtml(trModel.label)}</b>\n` +
     `• مدل چت‌بات: <b>${escapeHtml(chModel.label)}</b>\n` +
-    (audioPerm.allowed ? `• مدل صوت‌نگار: <b>${escapeHtml(auModel.label)}</b>\n` : "") +
+    (showAudioSetting ? `• مدل صوت‌نگار: <b>${escapeHtml(auModel.label)}</b>\n` : "") +
     `• نمایش نام مدل زیر پاسخ: <b>${badgeLabel}</b>\n` +
     (chatPerm.allowed
       ? `• حافظه چت‌بات: <b>${memLabel}</b> | ابزارهای زنده: <b>${toolLabel}</b>\n`
@@ -5240,7 +5334,7 @@ async function buildSettingsMainPayload(db, env, settings, userRecord) {
     { text: "🌐 مدل ترجمه", callback_data: "st:modelmenu:tr" },
     ...(chatPerm.allowed ? [{ text: "🤖 مدل چت", callback_data: "st:modelmenu:ch" }] : []),
   ]);
-  if (audioPerm.allowed) {
+  if (showAudioSetting) {
     rows.push([{ text: "🎙 مدل صوت", callback_data: "st:modelmenu:au" }]);
   }
   if (chatPerm.allowed) {
@@ -5291,11 +5385,15 @@ async function buildModelPickerPayload(db, env, settings, userRecord, target) {
   const isChat = target === "ch";
   const isAudio = target === "au";
   const modeKey = isAudio ? "audio" : isChat ? "chat" : "translate";
-  const current = isAudio ? userRecord.audio_model || "g36" : isChat ? userRecord.chat_model : userRecord.translate_model;
+  const current = isAudio
+    ? userRecord.audio_model || settings.default_audio_model || "tinyasr"
+    : isChat
+    ? userRecord.chat_model
+    : userRecord.translate_model;
   const permitted = new Set(await getPermittedModelsForUser(db, env, settings, userRecord, modeKey));
 
   const text = isAudio
-    ? "🎙 <b>انتخاب مدل پیش‌فرض صوت‌نگار:</b>\nمدل‌های Gemini برای موزیک و ویدیومسیج عالی‌اند؛ Whisper برای ویس‌های معمولی کاملاً رایگان است."
+    ? "🎙 <b>انتخاب مدل پیش‌فرض صوت‌نگار:</b>\n• <b>TinyASR آفلاین</b>: پیش‌فرض، رایگان و دوزبانه (فارسی/انگلیسی) روی گوشی شما، بدون مصرف سهمیه API.\n• مدل‌های <b>Gemini</b> برای موزیک و ویدیومسیج عالی‌اند؛ <b>Whisper</b> هم رایگان ابری است."
     : isChat
     ? "🤖 <b>انتخاب مدل پیش‌فرض چت‌بات:</b>\nمدل‌هایی که 🔒 دارند برای شما بسته هستند یا نیاز به کلید شخصی دارند."
     : "🧠 <b>انتخاب مدل پیش‌فرض ترجمه:</b>\nمدل‌هایی که 🔒 دارند برای شما بسته هستند یا نیاز به کلید شخصی دارند.";
@@ -5436,7 +5534,7 @@ async function handleSettingsCallbacks(db, env, settings, userRecord, cb, parts,
   if (sub === "modelmenu") {
     const target = parts[2] === "au" ? "au" : parts[2] === "ch" ? "ch" : "tr";
     const p = await buildModelPickerPayload(db, env, settings, userRecord, target);
-    await editHtmlMessage(token, chatId, msgId, p.text, { replyMarkup: p.reply_markup });
+    await deliverPanelReply(token, cb, p.text, p.reply_markup, spawnNew);
     await answerCallback(token, cb.id);
     return;
   }
@@ -5571,11 +5669,15 @@ function buildGroupSettingsPayload(groupRecord) {
         ],
         [
           { text: `${curModel === "gemma" ? "✅ " : ""}✨ Gemma 4`, callback_data: "gs:mod:gemma" },
-          { text: `${curModel === "qwen" ? "✅ " : ""}🌐 Qwen 3.8`, callback_data: "gs:mod:qwen" },
+          { text: `${curModel === "gpt20" ? "✅ " : ""}⚡ GPT-OSS 20B`, callback_data: "gs:mod:gpt20" },
         ],
         [
-          { text: `${curModel === "gpt20" ? "✅ " : ""}⚡ GPT-OSS 20B`, callback_data: "gs:mod:gpt20" },
+          { text: `${curModel === "qwen" ? "✅ " : ""}🌐 Qwen 3.8`, callback_data: "gs:mod:qwen" },
+          { text: `${curModel === "gpt120" ? "✅ " : ""}🧠 GPT-OSS 120B`, callback_data: "gs:mod:gpt120" },
+        ],
+        [
           { text: `${curModel === "m2m" ? "✅ " : ""}📘 M2M100`, callback_data: "gs:mod:m2m" },
+          { text: `${curModel === "flash" ? "✅ " : ""}💎 Gemini Flash-Lite`, callback_data: "gs:mod:flash" },
         ],
         [
           { text: `${curTone === "natural" ? "✅ " : ""}🎭 عادی`, callback_data: "gs:tone:natural" },

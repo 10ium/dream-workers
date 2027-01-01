@@ -534,13 +534,18 @@ export async function executeAudioTranscription({
   let primary =
     requestedModelKey && MODELS[requestedModelKey]?.supportsAudio
       ? requestedModelKey
-      : userRecord.audio_model || settings.default_audio_model || "g36";
+      : userRecord.audio_model || settings.default_audio_model || "tinyasr";
 
-  if (isVideo && (primary === "whisper" || primary === "transcribe35")) {
+  // Local on-device Mini App (TinyASR) runs client-side; skip to cloud fallback when invoked server-side
+  if (primary === "tinyasr") {
+    const cloudAlt = permitted.find((k) => MODELS[k]?.provider !== "local" && (!isVideo || (MODELS[k]?.provider === "gemini" && k !== "transcribe35")));
+    if (cloudAlt) primary = cloudAlt;
+  } else if (isVideo && (primary === "whisper" || primary === "transcribe35")) {
     const geminiAlt = permitted.find((k) => MODELS[k]?.provider === "gemini" && k !== "transcribe35");
     if (geminiAlt) primary = geminiAlt;
   } else if (!requestedModelKey && !permitted.includes(primary) && permitted.length > 0) {
-    primary = permitted[0];
+    const cloudAlt = permitted.find((k) => MODELS[k]?.provider !== "local");
+    if (cloudAlt) primary = cloudAlt;
   }
 
   const candidates = [primary, ...(MODELS[primary]?.audioFallbackOrder || [])];
@@ -555,6 +560,7 @@ export async function executeAudioTranscription({
 
     const model = MODELS[candidateKey];
     if (!model || !model.supportsAudio) continue;
+    if (model.provider === "local") continue;
     if (isVideo && (model.provider === "cf" || model.apiKind === "transcribe")) {
       errors.push(`${model.shortLabel}: Video messages require multimodal Gemini`);
       continue;

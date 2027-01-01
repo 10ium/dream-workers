@@ -1,4 +1,4 @@
-import { checkAudioFeatureAccess } from "../access.js";
+import { checkAudioFeatureAccess, resolveModelCredentials } from "../access.js";
 import { executeAudioTranscription } from "../ai.js";
 import { MODELS } from "../config.js";
 import { createMiniAppJob, saveRetryCache } from "../db.js";
@@ -123,11 +123,37 @@ export async function handleAudioTranscription({
     return;
   }
 
-  const tinyAsrEnabled = settings.audio_allow_tinyasr !== "0";
+  const tinyCreds = await resolveModelCredentials(db, env, settings, userRecord, "tinyasr", "audio");
+  const tinyAsrEnabled = tinyCreds.allowed;
   const tinyBtn =
     !inGroup && tinyAsrEnabled
       ? await buildTinyAsrWebAppButton({ db, env, userRecord, chat, threadId, targetMsg, media })
       : null;
+
+  const selectedAudioModel =
+    modelOverride && MODELS[modelOverride]?.supportsAudio
+      ? modelOverride
+      : userRecord.audio_model || settings.default_audio_model || "tinyasr";
+
+  // When TinyASR is the active/requested model and we're in PV on voice/audio, serve it directly (zero API quota!)
+  if (selectedAudioModel === "tinyasr" && tinyBtn) {
+    await sendHtmlMessage(
+      token,
+      chat.id,
+      "🎙 برای تبدیل رایگان و آفلاین این صوت به متن (مدل دوزبانه فارسی-انگلیسی روی دستگاه خودت، بدون نیاز به API) روی دکمه زیر بزن:",
+      {
+        threadId,
+        replyToMessageId: targetMsg.message_id,
+        replyMarkup: {
+          inline_keyboard: [
+            [tinyBtn],
+            [{ text: "🎙 تغییر مدل صوت", callback_data: "sp:st:modelmenu:au" }],
+          ],
+        },
+      }
+    );
+    return;
+  }
 
   const audioPerm = await checkAudioFeatureAccess(db, env, settings, userRecord.user_id);
   if (!audioPerm.allowed) {
